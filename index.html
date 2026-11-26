@@ -1,0 +1,2724 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>どうぶつ はやさ・じかん・きょり ラボ</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Firebase SDK v8 Compat (クラウド同期用・未設定時はローカル動作) -->
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+  <!-- Google Fonts: 丸みのある読みやすい日本語フォント -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap" rel="stylesheet">
+  <style>
+    /* 全体フォント・ベース設定 */
+    :root {
+      --bg-cream: #FFFBF0;
+    }
+    html, body {
+      font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', 'Yu Gothic', sans-serif;
+      background-color: var(--bg-cream);
+      color: #334155;
+      min-height: 100dvh;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+
+    /* ルビの見た目調整 */
+    ruby {
+      ruby-align: center;
+    }
+    rt {
+      font-size: 0.56em;
+      font-weight: 700;
+      color: #64748b;
+      line-height: 1;
+    }
+    .text-white rt, .btn-primary rt, .badge-dark rt {
+      color: rgba(255, 255, 255, 0.92);
+    }
+
+    /* 動物のぴょこぴょこ走行アニメーション */
+    @keyframes hop {
+      0%, 100% { transform: translateY(0px) rotate(0deg) scale(1); }
+      35% { transform: translateY(-9px) rotate(-5deg) scale(1.04); }
+      70% { transform: translateY(-3px) rotate(4deg) scale(0.98); }
+    }
+    .animal-running {
+      animation: hop 0.36s infinite ease-in-out;
+    }
+
+    /* 動物の待機ふわふわアニメーション */
+    @keyframes floatSoft {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-4px); }
+    }
+    .animal-float {
+      animation: floatSoft 2.2s infinite ease-in-out;
+    }
+
+    /* ガチャ演出のゆれ */
+    @keyframes gachaShake {
+      0%, 100% { transform: rotate(0deg) scale(1); }
+      20% { transform: rotate(-12deg) scale(1.06); }
+      40% { transform: rotate(12deg) scale(1.06); }
+      60% { transform: rotate(-10deg) scale(1.1); }
+      80% { transform: rotate(10deg) scale(1.1); }
+    }
+    .gacha-shake {
+      animation: gachaShake 0.6s infinite ease-in-out;
+    }
+
+    /* ポップイン演出 */
+    @keyframes popIn {
+      0% { transform: scale(0.6); opacity: 0; }
+      70% { transform: scale(1.08); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .pop-in {
+      animation: popIn 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* カスタムレンジスライダー */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 12px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: #f97316;
+      border: 3px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+      cursor: pointer;
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: #f97316;
+      border: 3px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+      cursor: pointer;
+    }
+    input[type="range"].slider-blue::-webkit-slider-thumb { background: #3b82f6; }
+    input[type="range"].slider-pink::-webkit-slider-thumb { background: #ec4899; }
+    input[type="range"].slider-green::-webkit-slider-thumb { background: #10b981; }
+
+    /* カスタムテンキーボタンの押し心地 */
+    .keypad-btn {
+      box-shadow: 0 3px 0 rgba(148, 163, 184, 0.45);
+      transition: transform 0.08s ease, box-shadow 0.08s ease;
+    }
+    .keypad-btn:active {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 rgba(148, 163, 184, 0.45);
+    }
+
+    /* 紙吹雪Canvas */
+    #confetti-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 90;
+    }
+
+    /* 画面高さ700px以下の小型スマホ向け自動縮小メディアクエリ */
+    @media (max-height: 700px) {
+      .compact-header {
+        padding-top: 0.35rem !important;
+        padding-bottom: 0.35rem !important;
+      }
+      .compact-nav button {
+        padding-top: 0.35rem !important;
+        padding-bottom: 0.35rem !important;
+        font-size: 0.78rem !important;
+      }
+      .compact-card {
+        padding: 0.65rem !important;
+      }
+      .compact-keypad {
+        gap: 0.3rem !important;
+        padding: 0.4rem !important;
+      }
+      .compact-keypad .keypad-btn {
+        padding-top: 0.42rem !important;
+        padding-bottom: 0.42rem !important;
+        font-size: 1.05rem !important;
+      }
+      .compact-question {
+        font-size: 1.05rem !important;
+        padding: 0.65rem !important;
+      }
+    }
+  </style>
+</head>
+<body class="flex flex-col min-h-[100dvh] selection:bg-amber-200">
+
+  <!-- 紙吹雪エフェクト用キャンバス -->
+  <canvas id="confetti-canvas"></canvas>
+
+  <!-- トースト通知（alertの代替） -->
+  <div id="toast-box" class="fixed top-16 left-1/2 -translate-x-1/2 z-[100] hidden px-5 py-3 rounded-2xl shadow-xl font-bold text-sm sm:text-base text-white bg-slate-800/95 transition-all"></div>
+
+  <!-- ヘッダー -->
+  <header class="sticky top-0 z-40 bg-gradient-to-r from-amber-400 via-orange-400 to-rose-400 text-white shadow-md">
+    <div class="max-w-4xl mx-auto px-3 py-2.5 compact-header flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <div id="header-mascot" class="w-9 h-9 sm:w-10 sm:h-10 shrink-0 bg-white/90 rounded-full p-0.5 shadow-sm flex items-center justify-center"></div>
+        <div class="leading-tight truncate">
+          <h1 class="text-sm sm:text-lg font-extrabold tracking-tight drop-shadow-sm truncate">
+            どうぶつ はやさ・じかん・きょり ラボ
+          </h1>
+          <p class="text-[10px] sm:text-xs text-amber-50 font-bold">
+            <ruby>動<rt>うご</rt></ruby>かしてわかる！<ruby>算数<rt>さんすう</rt></ruby>シミュレーター
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <!-- あいことば同期ボタン -->
+        <button id="btn-sync-modal" type="button" class="flex items-center gap-1 bg-white/20 hover:bg-white/30 active:scale-95 px-2.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold border border-white/40 transition">
+          <span>🔑</span>
+          <span class="hidden sm:inline">あいことば</span>
+          <span id="sync-status-dot" class="w-2 h-2 rounded-full bg-amber-200"></span>
+        </button>
+        <!-- ミュート切替ボタン -->
+        <button id="btn-mute" type="button" aria-label="おとのきりかえ" class="bg-white/20 hover:bg-white/30 active:scale-95 w-9 h-9 rounded-xl flex items-center justify-center text-lg border border-white/40 transition">
+          🔊
+        </button>
+      </div>
+    </div>
+
+    <!-- メイン4タブナビゲーション -->
+    <nav class="bg-white/95 text-slate-700 border-b border-amber-200">
+      <div class="max-w-4xl mx-auto grid grid-cols-4 gap-1 p-1.5 compact-nav">
+        <button data-tab="sim" class="main-tab-btn rounded-xl py-2 px-1 text-xs sm:text-sm font-extrabold flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 transition">
+          <span class="text-base sm:text-lg">🧪</span>
+          <span>じっけん</span>
+        </button>
+        <button data-tab="drill" class="main-tab-btn rounded-xl py-2 px-1 text-xs sm:text-sm font-extrabold flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 transition">
+          <span class="text-base sm:text-lg">✏️</span>
+          <span>けいさん</span>
+        </button>
+        <button data-tab="word" class="main-tab-btn rounded-xl py-2 px-1 text-xs sm:text-sm font-extrabold flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 transition">
+          <span class="text-base sm:text-lg">📖</span>
+          <span>ぶんしょうだい</span>
+        </button>
+        <button data-tab="zukan" class="main-tab-btn rounded-xl py-2 px-1 text-xs sm:text-sm font-extrabold flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 transition relative">
+          <span class="text-base sm:text-lg">🐾</span>
+          <span>ずかん</span>
+          <span id="zukan-badge" class="hidden absolute top-0.5 right-1 bg-rose-500 text-white text-[10px] px-1.5 rounded-full">0/16</span>
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <!-- メインコンテンツ領域 -->
+  <main class="flex-1 max-w-4xl w-full mx-auto px-2.5 sm:px-4 py-3 sm:py-4 pb-8">
+
+    <!-- =========================================================
+         タブ1: じっけん（シミュレーター）
+    ========================================================== -->
+    <section id="tab-sim" class="tab-panel space-y-3">
+      <!-- サブタブ切替 -->
+      <div class="grid grid-cols-3 gap-1.5 bg-amber-100/80 p-1.5 rounded-2xl border border-amber-200">
+        <button data-subtab="basic" class="sim-subtab-btn py-2 px-2 rounded-xl text-xs sm:text-sm font-extrabold transition">
+          ① きほん
+        </button>
+        <button data-subtab="unit" class="sim-subtab-btn py-2 px-2 rounded-xl text-xs sm:text-sm font-extrabold transition">
+          ② たんいへんかん
+        </button>
+        <button data-subtab="meet" class="sim-subtab-btn py-2 px-2 rounded-xl text-xs sm:text-sm font-extrabold transition">
+          ③ であい・おいこし
+        </button>
+      </div>
+
+      <!-- サブタブ①: きほん（1ぴきでしくみをみる） -->
+      <div id="sim-basic" class="sim-subpanel space-y-3">
+        <div class="bg-white rounded-3xl p-3.5 sm:p-5 compact-card shadow-sm border-2 border-amber-200 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-sm sm:text-base font-extrabold text-amber-700 flex items-center gap-1.5">
+              <span>🐾</span>
+              <span>1<ruby>分<rt>ふん</rt></ruby>ごとの<ruby>足跡<rt>あしあと</rt></ruby>ブロックで「はやさ×じかん＝きょり」をみよう！</span>
+            </h2>
+            <div id="basic-animal-picker" class="flex items-center gap-1.5 overflow-x-auto py-0.5"></div>
+          </div>
+
+          <!-- 走行コースビジュアル -->
+          <div class="bg-gradient-to-b from-sky-50 to-emerald-50 rounded-2xl p-3 border-2 border-emerald-200 relative overflow-hidden">
+            <!-- 上部の現在値バッジ -->
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2 text-xs sm:text-sm font-bold">
+              <span class="bg-white/90 px-2.5 py-1 rounded-xl border border-sky-200 text-sky-700">
+                <ruby>速<rt>はや</rt></ruby>さ：<ruby>分速<rt>ふんそく</rt></ruby> <span id="basic-disp-speed" class="text-base font-extrabold">60</span> m
+              </span>
+              <span class="bg-white/90 px-2.5 py-1 rounded-xl border border-amber-200 text-amber-700">
+                <ruby>時間<rt>じかん</rt></ruby>：<span id="basic-disp-time" class="text-base font-extrabold">0.0</span> <ruby>分<rt>ふん</rt></ruby>
+              </span>
+              <span class="bg-white/90 px-2.5 py-1 rounded-xl border border-emerald-200 text-emerald-700">
+                <ruby>進<rt>すす</rt></ruby>んだ<ruby>距離<rt>きょり</rt></ruby>：<span id="basic-disp-dist" class="text-base font-extrabold">0</span> m
+              </span>
+            </div>
+
+            <!-- 動物レーン -->
+            <div class="relative h-20 sm:h-24 mt-2 select-none">
+              <!-- 背景の草・道 -->
+              <div class="absolute bottom-2 left-0 right-0 h-5 bg-amber-100 rounded-full border border-amber-300"></div>
+              <!-- 動物アイコン -->
+              <div id="basic-runner" class="absolute bottom-4 -translate-x-1/2 w-14 h-14 sm:w-16 sm:h-16 transition-none" style="left: 0%;"></div>
+            </div>
+
+            <!-- 1分ごとの足跡ブロック（色分けされた帯） -->
+            <div class="mt-1">
+              <div class="text-[11px] font-bold text-slate-500 mb-1 flex justify-between">
+                <span>スタート (0m)</span>
+                <span id="basic-track-max-label">ゴールめやす (1000m)</span>
+              </div>
+              <div id="basic-blocks-bar" class="relative w-full h-9 bg-white/80 rounded-xl border-2 border-slate-200 overflow-hidden flex items-stretch">
+                <!-- JSで1分ごとのブロックを描画 -->
+              </div>
+              <!-- 目盛り -->
+              <div id="basic-ruler" class="flex justify-between text-[10px] font-bold text-slate-400 mt-1 px-0.5"></div>
+            </div>
+          </div>
+
+          <!-- リアルタイム計算式パネル -->
+          <div class="bg-amber-50 rounded-2xl p-3 border-2 border-amber-200 text-center">
+            <div class="text-xs font-bold text-amber-700 mb-1">
+              1<ruby>分<rt>ふん</rt></ruby>ぶんの<ruby>長<rt>なが</rt></ruby>さ（<ruby>速<rt>はや</rt></ruby>さ） × <ruby>個数<rt>こすう</rt></ruby>（<ruby>時間<rt>じかん</rt></ruby>） ＝ ぜんぶの<ruby>長<rt>なが</rt></ruby>さ（<ruby>距離<rt>きょり</rt></ruby>）
+            </div>
+            <div class="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 text-base sm:text-xl font-extrabold">
+              <span class="bg-sky-100 text-sky-700 px-3 py-1 rounded-xl border border-sky-300">
+                <span id="basic-eq-speed">60</span> m/<ruby>分<rt>ふん</rt></ruby>
+              </span>
+              <span class="text-slate-500">×</span>
+              <span class="bg-amber-100 text-amber-700 px-3 py-1 rounded-xl border border-amber-300">
+                <span id="basic-eq-time">0.0</span> <ruby>分<rt>ふん</rt></ruby>
+              </span>
+              <span class="text-slate-500">＝</span>
+              <span class="bg-emerald-100 text-emerald-700 px-3 py-1 rounded-xl border border-emerald-300">
+                <span id="basic-eq-dist">0</span> m
+              </span>
+            </div>
+          </div>
+
+          <!-- コントロール（スライダー＆再生ボタン） -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            <div class="bg-slate-50 rounded-2xl p-3 border border-slate-200">
+              <div class="flex justify-between text-xs sm:text-sm font-bold mb-1.5">
+                <label for="basic-speed-slider" class="text-sky-700">🏃 <ruby>速<rt>はや</rt></ruby>さ（1<ruby>分<rt>ふん</rt></ruby>に<ruby>進<rt>すす</rt></ruby>む<ruby>距離<rt>きょり</rt></ruby>）</label>
+                <span id="basic-speed-val" class="text-sky-600 font-extrabold">60 m/分</span>
+              </div>
+              <input id="basic-speed-slider" type="range" min="20" max="200" step="10" value="60" class="w-full slider-blue">
+            </div>
+
+            <div class="bg-slate-50 rounded-2xl p-3 border border-slate-200">
+              <div class="flex justify-between text-xs sm:text-sm font-bold mb-1.5">
+                <label for="basic-time-slider" class="text-amber-700">⏱️ <ruby>時間<rt>じかん</rt></ruby>（スライダーで<ruby>動<rt>うご</rt></ruby>かせるよ）</label>
+                <span id="basic-time-val" class="text-amber-600 font-extrabold">0.0 分</span>
+              </div>
+              <input id="basic-time-slider" type="range" min="0" max="10" step="0.1" value="0" class="w-full">
+            </div>
+          </div>
+
+          <div class="flex items-center justify-center gap-2.5 pt-1">
+            <button id="basic-play-btn" type="button" class="btn-primary bg-emerald-500 hover:bg-emerald-600 active:scale-95 text-white font-extrabold px-5 py-2.5 rounded-2xl shadow-md text-sm sm:text-base transition flex items-center gap-1.5">
+              <span>▶</span><span><ruby>走<rt>はし</rt></ruby>らせる</span>
+            </button>
+            <button id="basic-step-btn" type="button" class="bg-sky-500 hover:bg-sky-600 active:scale-95 text-white font-extrabold px-4 py-2.5 rounded-2xl shadow-md text-sm sm:text-base transition">
+              ＋1<ruby>分<rt>ふん</rt></ruby>
+            </button>
+            <button id="basic-reset-btn" type="button" class="bg-slate-200 hover:bg-slate-300 active:scale-95 text-slate-700 font-extrabold px-4 py-2.5 rounded-2xl text-sm sm:text-base transition">
+              ↺ リセット
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- サブタブ②: たんいへんかん（時速⇔分速⇔秒速） -->
+      <div id="sim-unit" class="sim-subpanel hidden space-y-3">
+        <div class="bg-white rounded-3xl p-3.5 sm:p-5 compact-card shadow-sm border-2 border-sky-200 space-y-3">
+          <h2 class="text-sm sm:text-base font-extrabold text-sky-700 flex items-center gap-1.5">
+            <span>🔄</span>
+            <span><ruby>時速<rt>じそく</rt></ruby> ⇔ <ruby>分速<rt>ふんそく</rt></ruby> ⇔ <ruby>秒速<rt>びょうそく</rt></ruby> のしくみをズームして<ruby>見<rt>み</rt></ruby>よう！</span>
+          </h2>
+
+          <!-- プリセットボタン -->
+          <div>
+            <div class="text-xs font-bold text-slate-500 mb-1.5">よくでる<ruby>速<rt>はや</rt></ruby>さをえらんでみよう：</div>
+            <div id="unit-presets" class="flex flex-wrap gap-1.5"></div>
+          </div>
+
+          <!-- 時速スライダー -->
+          <div class="bg-sky-50 rounded-2xl p-3 border border-sky-200">
+            <div class="flex justify-between items-center text-xs sm:text-sm font-bold mb-1.5">
+              <label for="unit-kmh-slider" class="text-sky-800">
+                <ruby>時速<rt>じそく</rt></ruby>（1<ruby>時間<rt>じかん</rt></ruby>に<ruby>進<rt>すす</rt></ruby>む km）
+              </label>
+              <span class="text-sky-700 text-base sm:text-lg font-extrabold">
+                <ruby>時速<rt>じそく</rt></ruby> <span id="unit-kmh-val">36</span> km
+              </span>
+            </div>
+            <input id="unit-kmh-slider" type="range" min="3.6" max="108" step="3.6" value="36" class="w-full slider-blue">
+            <div class="text-[11px] font-bold text-sky-600 mt-1 text-right">
+              <span id="unit-animal-hint">🐇 ウサギががんばって<ruby>走<rt>はし</rt></ruby>るくらいの<ruby>速<rt>はや</rt></ruby>さ！</span>
+            </div>
+          </div>
+
+          <!-- 3段連動ビジュアル（時速→分速→秒速） -->
+          <div class="space-y-2">
+            <!-- 1段目: 時速 -->
+            <div class="bg-gradient-to-r from-indigo-50 to-sky-50 rounded-2xl p-3 border-2 border-indigo-200">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                <span class="bg-indigo-600 text-white text-xs font-extrabold px-2.5 py-0.5 rounded-full">
+                  ① <ruby>時速<rt>じそく</rt></ruby>（1<ruby>時間<rt>じかん</rt></ruby> ＝ 60<ruby>分<rt>ふん</rt></ruby>）
+                </span>
+                <span class="text-sm sm:text-base font-extrabold text-indigo-800">
+                  <span id="u-kmh">36</span> km ＝ <span id="u-mh">36,000</span> m
+                </span>
+              </div>
+              <!-- 60等分バー（SVG） -->
+              <svg id="unit-svg-hour" viewBox="0 0 600 46" class="w-full h-11 rounded-xl bg-white border border-indigo-200"></svg>
+              <div class="text-[11px] font-bold text-indigo-700 mt-1 flex items-center justify-between">
+                <span>1 km ＝ 1000 m だから ×1000 すると m になるよ</span>
+                <span class="text-rose-600">← 60<ruby>等分<rt>とうぶん</rt></ruby>の1マスをズーム！</span>
+              </div>
+            </div>
+
+            <!-- 矢印ステップ1 -->
+            <div class="flex items-center justify-center gap-3 text-xs sm:text-sm font-extrabold">
+              <span class="bg-rose-100 text-rose-700 px-3 py-1 rounded-full border border-rose-300">
+                ↓ 1<ruby>時間<rt>じかん</rt></ruby>＝60<ruby>分<rt>ふん</rt></ruby> なので <strong>÷ 60</strong>
+              </span>
+              <span class="bg-indigo-100 text-indigo-700 px-3 py-1 rounded-full border border-indigo-300">
+                ↑ <ruby>戻<rt>もど</rt></ruby>すときは <strong>× 60</strong>
+              </span>
+            </div>
+
+            <!-- 2段目: 分速 -->
+            <div class="bg-gradient-to-r from-emerald-50 to-teal-50 rounded-2xl p-3 border-2 border-emerald-200">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                <span class="bg-emerald-600 text-white text-xs font-extrabold px-2.5 py-0.5 rounded-full">
+                  ② <ruby>分速<rt>ふんそく</rt></ruby>（1<ruby>分<rt>ふん</rt></ruby> ＝ 60<ruby>秒<rt>びょう</rt></ruby>）
+                </span>
+                <span class="text-sm sm:text-base font-extrabold text-emerald-800">
+                  <span id="u-mmin">600</span> m（<span id="u-kmmin">0.6</span> km）
+                </span>
+              </div>
+              <svg id="unit-svg-min" viewBox="0 0 600 46" class="w-full h-11 rounded-xl bg-white border border-emerald-200"></svg>
+              <div class="text-[11px] font-bold text-emerald-700 mt-1 flex items-center justify-between">
+                <span>1<ruby>分<rt>ふん</rt></ruby>の<ruby>長<rt>なが</rt></ruby>さを、さらに60<ruby>等分<rt>とうぶん</rt></ruby>すると1<ruby>秒<rt>びょう</rt></ruby>ぶん！</span>
+                <span class="text-amber-600">← 1マスをさらにズーム！</span>
+              </div>
+            </div>
+
+            <!-- 矢印ステップ2 -->
+            <div class="flex items-center justify-center gap-3 text-xs sm:text-sm font-extrabold">
+              <span class="bg-amber-100 text-amber-800 px-3 py-1 rounded-full border border-amber-300">
+                ↓ 1<ruby>分<rt>ふん</rt></ruby>＝60<ruby>秒<rt>びょう</rt></ruby> なので <strong>÷ 60</strong>
+              </span>
+              <span class="bg-emerald-100 text-emerald-700 px-3 py-1 rounded-full border border-emerald-300">
+                ↑ <ruby>戻<rt>もど</rt></ruby>すときは <strong>× 60</strong>
+              </span>
+            </div>
+
+            <!-- 3段目: 秒速 -->
+            <div class="bg-gradient-to-r from-amber-50 to-orange-50 rounded-2xl p-3 border-2 border-amber-300">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+                <span class="bg-amber-500 text-white text-xs font-extrabold px-2.5 py-0.5 rounded-full">
+                  ③ <ruby>秒速<rt>びょうそく</rt></ruby>（1<ruby>秒<rt>びょう</rt></ruby>）
+                </span>
+                <span class="text-base sm:text-lg font-extrabold text-amber-800">
+                  <ruby>秒速<rt>びょうそく</rt></ruby> <span id="u-msec">10</span> m
+                </span>
+              </div>
+              <div class="flex items-center gap-3 bg-white rounded-xl p-2 border border-amber-200">
+                <div id="unit-sec-animal" class="w-11 h-11 shrink-0 animal-float"></div>
+                <div class="text-xs sm:text-sm font-bold text-slate-700 leading-relaxed">
+                  1<ruby>秒<rt>びょう</rt></ruby>で <span id="u-msec-text" class="text-amber-600 font-extrabold">10</span> m <ruby>進<rt>すす</rt></ruby>むよ！<br>
+                  <span class="text-[11px] text-slate-500">
+                    （<ruby>時速<rt>じそく</rt></ruby> <span id="u-formula-kmh">36</span> km × 1000 ÷ 60 ÷ 60 ＝ <ruby>秒速<rt>びょうそく</rt></ruby> <span id="u-formula-msec">10</span> m）
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- サブタブ③: であい・おいこし（2ひきでくらべる） -->
+      <div id="sim-meet" class="sim-subpanel hidden space-y-3">
+        <div class="bg-white rounded-3xl p-3.5 sm:p-5 compact-card shadow-sm border-2 border-rose-200 space-y-3">
+          <!-- モード切替 -->
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="inline-flex bg-rose-100 p-1 rounded-2xl border border-rose-200">
+              <button id="mode-meet-btn" type="button" class="px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold transition">
+                🤝 であい（<ruby>向<rt>む</rt></ruby>かい<ruby>合<rt>あ</rt></ruby>う）
+              </button>
+              <button id="mode-chase-btn" type="button" class="px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold transition">
+                💨 おいこし（<ruby>追<rt>お</rt></ruby>いかける）
+              </button>
+            </div>
+            <div id="meet-status-pill" class="text-xs sm:text-sm font-extrabold px-3 py-1 rounded-full bg-slate-100 text-slate-600">
+              <ruby>時間<rt>じかん</rt></ruby>：0.0 <ruby>分<rt>ふん</rt></ruby>
+            </div>
+          </div>
+
+          <!-- 2匹のコースビジュアル -->
+          <div class="bg-gradient-to-b from-sky-50 via-white to-emerald-50 rounded-2xl p-3 border-2 border-sky-200 space-y-2 relative">
+            <!-- ぴったり達成バナー -->
+            <div id="meet-exact-banner" class="hidden pop-in bg-gradient-to-r from-amber-400 to-rose-400 text-white text-center py-2 px-3 rounded-xl font-extrabold text-sm sm:text-base shadow-md">
+              🎉 ぴったりであえた！
+            </div>
+
+            <!-- レーンと動物 -->
+            <div class="relative h-24 sm:h-24 select-none">
+              <!-- 道 -->
+              <div class="absolute bottom-2 left-0 right-0 h-3.5 bg-amber-100 rounded-full border border-amber-300"></div>
+              <!-- 残り距離の点線ゲージ（2匹の間） -->
+              <div id="meet-gap-line" class="absolute top-1.5 h-6 border-b-2 border-dashed border-amber-500 flex items-end justify-center transition-none">
+                <span id="meet-gap-label" class="bg-amber-100 text-amber-800 border border-amber-300 text-[11px] font-extrabold px-2 py-0.5 rounded-full -mb-2.5 whitespace-nowrap">
+                  のこり 600m
+                </span>
+              </div>
+              <!-- 動物A（左・青） -->
+              <div id="meet-animal-a" class="absolute bottom-3.5 -translate-x-1/2 w-11 h-11 sm:w-12 sm:h-12" style="left: 0%;"></div>
+              <!-- 動物B（右または前・赤） -->
+              <div id="meet-animal-b" class="absolute bottom-3.5 -translate-x-1/2 w-11 h-11 sm:w-12 sm:h-12" style="left: 100%;"></div>
+            </div>
+
+            <!-- 進んだ距離の色分けゲージ -->
+            <div id="meet-bar-container" class="relative w-full h-7 bg-slate-100 rounded-xl border border-slate-300 overflow-hidden">
+              <!-- JSで青・赤の帯を描画 -->
+            </div>
+
+            <!-- 1分ごとの変化量（和・差）リアルタイム表示 -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs sm:text-sm font-bold">
+              <div class="bg-white rounded-xl p-2.5 border border-sky-200">
+                <div id="meet-rate-title" class="text-slate-500 text-[11px]">
+                  1<ruby>分<rt>ふん</rt></ruby>ごとに<ruby>縮<rt>ちぢ</rt></ruby>まる<ruby>距離<rt>きょり</rt></ruby>（<ruby>速<rt>はや</rt></ruby>さの<ruby>和<rt>わ</rt></ruby>）
+                </div>
+                <div id="meet-rate-val" class="text-sky-700 font-extrabold text-sm sm:text-base mt-0.5">
+                  80 ＋ 40 ＝ 120 m/<ruby>分<rt>ふん</rt></ruby>
+                </div>
+              </div>
+              <div class="bg-white rounded-xl p-2.5 border border-rose-200">
+                <div id="meet-formula-title" class="text-slate-500 text-[11px]">
+                  <ruby>出会<rt>であ</rt></ruby>うまでの<ruby>計算式<rt>けいさんしき</rt></ruby>
+                </div>
+                <div id="meet-formula-val" class="text-rose-700 font-extrabold text-sm sm:text-base mt-0.5">
+                  600 ÷ (80 ＋ 40) ＝ 5 <ruby>分後<rt>ふんご</rt></ruby>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- スライダー設定 -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div class="bg-sky-50 rounded-2xl p-2.5 border border-sky-200">
+              <div class="flex justify-between text-xs font-bold text-sky-800 mb-1">
+                <span id="meet-label-a">🐇 ウサギの<ruby>速<rt>はや</rt></ruby>さ</span>
+                <span id="meet-va-val" class="font-extrabold">80 m/分</span>
+              </div>
+              <input id="meet-va-slider" type="range" min="20" max="180" step="10" value="80" class="w-full slider-blue">
+            </div>
+
+            <div class="bg-rose-50 rounded-2xl p-2.5 border border-rose-200">
+              <div class="flex justify-between text-xs font-bold text-rose-800 mb-1">
+                <span id="meet-label-b">🐢 カメの<ruby>速<rt>はや</rt></ruby>さ</span>
+                <span id="meet-vb-val" class="font-extrabold">40 m/分</span>
+              </div>
+              <input id="meet-vb-slider" type="range" min="10" max="150" step="10" value="40" class="w-full slider-pink">
+            </div>
+
+            <div class="bg-amber-50 rounded-2xl p-2.5 border border-amber-200">
+              <div class="flex justify-between text-xs font-bold text-amber-800 mb-1">
+                <span>📏 はじめの<ruby>距離<rt>きょり</rt></ruby></span>
+                <span id="meet-dist-val" class="font-extrabold">600 m</span>
+              </div>
+              <input id="meet-dist-slider" type="range" min="120" max="1200" step="60" value="600" class="w-full">
+            </div>
+          </div>
+
+          <!-- 時間スライダー＆ボタン -->
+          <div class="bg-slate-50 rounded-2xl p-3 border border-slate-200 space-y-2.5">
+            <div class="flex justify-between text-xs sm:text-sm font-bold">
+              <span class="text-slate-700">⏱️ <ruby>時間<rt>じかん</rt></ruby>スライダー（コマ<ruby>送<rt>おく</rt></ruby>りできるよ）</span>
+              <span id="meet-time-val" class="text-emerald-700 font-extrabold">0.0 分</span>
+            </div>
+            <input id="meet-time-slider" type="range" min="0" max="10" step="0.1" value="0" class="w-full slider-green">
+            <div class="flex items-center justify-center gap-2.5">
+              <button id="meet-play-btn" type="button" class="btn-primary bg-emerald-500 hover:bg-emerald-600 active:scale-95 text-white font-extrabold px-5 py-2 rounded-2xl shadow-md text-sm sm:text-base transition flex items-center gap-1.5">
+                <span>▶</span><span>スタート</span>
+              </button>
+              <button id="meet-step-btn" type="button" class="bg-sky-500 hover:bg-sky-600 active:scale-95 text-white font-extrabold px-4 py-2 rounded-2xl shadow-md text-sm sm:text-base transition">
+                ＋1<ruby>分<rt>ふん</rt></ruby>
+              </button>
+              <button id="meet-reset-btn" type="button" class="bg-slate-200 hover:bg-slate-300 active:scale-95 text-slate-700 font-extrabold px-4 py-2 rounded-2xl text-sm sm:text-base transition">
+                ↺ リセット
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         タブ2: けいさん（計算ドリル：1回10問・タイム計測）
+    ========================================================== -->
+    <section id="tab-drill" class="tab-panel hidden space-y-3">
+      <!-- カテゴリー選択画面 -->
+      <div id="drill-menu" class="space-y-3">
+        <div class="bg-white rounded-3xl p-4 sm:p-5 shadow-sm border-2 border-amber-200">
+          <h2 class="text-base sm:text-lg font-extrabold text-amber-700 mb-1">
+            ✏️ <ruby>計算<rt>けいさん</rt></ruby>ドリル（1<ruby>回<rt>かい</rt></ruby> 10<ruby>問<rt>もん</rt></ruby>・タイム<ruby>計測<rt>けいそく</rt></ruby>）
+          </h2>
+          <p class="text-xs sm:text-sm font-bold text-slate-500 mb-3">
+            クリアすると <strong>どうぶつガチャ</strong> がひけるよ！ノーミスや<ruby>自己<rt>じこ</rt></ruby>ベスト<ruby>更新<rt>こうしん</rt></ruby>でレア<ruby>率<rt>りつ</rt></ruby>アップ！
+          </p>
+          <div id="drill-cat-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+        </div>
+      </div>
+
+      <!-- プレイ中画面 -->
+      <div id="drill-play" class="hidden space-y-2.5">
+        <div class="bg-white rounded-3xl p-3.5 sm:p-5 compact-card shadow-sm border-2 border-sky-200 space-y-3">
+          <!-- 進捗＆タイマー -->
+          <div class="flex items-center justify-between text-xs sm:text-sm font-extrabold">
+            <button id="drill-quit-btn" type="button" class="text-slate-400 hover:text-slate-600 px-2 py-1 rounded-lg bg-slate-100">
+              ← やめる
+            </button>
+            <div class="bg-sky-100 text-sky-700 px-3 py-1 rounded-full">
+              <span id="drill-q-num">1</span> / 10 <ruby>問目<rt>もんめ</rt></ruby>
+            </div>
+            <div class="bg-amber-100 text-amber-800 px-3 py-1 rounded-full">
+              ⏱️ <span id="drill-timer">0.0</span><ruby>秒<rt>びょう</rt></ruby>
+            </div>
+          </div>
+
+          <!-- 進捗バー -->
+          <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+            <div id="drill-progress" class="h-full bg-gradient-to-r from-sky-400 to-emerald-400 transition-all duration-300" style="width: 10%;"></div>
+          </div>
+
+          <!-- 問題表示カード -->
+          <div class="bg-amber-50/80 rounded-2xl p-4 compact-question border-2 border-amber-200 text-center space-y-2">
+            <div id="drill-cat-badge" class="inline-block text-[11px] font-extrabold bg-white text-amber-700 px-2.5 py-0.5 rounded-full border border-amber-200"></div>
+            <div id="drill-q-text" class="text-base sm:text-xl font-extrabold text-slate-800 leading-relaxed"></div>
+            <!-- 回答入力欄（読み取り専用・テンキーで入力） -->
+            <div class="flex items-center justify-center gap-2 pt-1">
+              <span id="drill-answer-prefix" class="text-sm sm:text-base font-extrabold text-slate-600"></span>
+              <div id="drill-input-display" class="min-w-[120px] sm:min-w-[150px] h-12 bg-white rounded-2xl border-2 border-sky-400 flex items-center justify-center text-2xl font-extrabold text-sky-700 px-3 shadow-inner">
+                <span class="text-slate-300">?</span>
+              </div>
+              <span id="drill-answer-unit" class="text-sm sm:text-base font-extrabold text-slate-700"></span>
+            </div>
+            <!-- 正誤フィードバック -->
+            <div id="drill-feedback" class="min-h-[24px] text-xs sm:text-sm font-extrabold"></div>
+          </div>
+
+          <!-- 専用カスタムテンキー -->
+          <div id="drill-keypad" class="bg-slate-100 rounded-2xl p-2.5 compact-keypad grid grid-cols-4 gap-2 select-none"></div>
+        </div>
+      </div>
+
+      <!-- 結果画面 -->
+      <div id="drill-result" class="hidden">
+        <div class="bg-white rounded-3xl p-5 shadow-md border-2 border-amber-300 text-center space-y-3 pop-in">
+          <div id="drill-best-banner" class="hidden bg-gradient-to-r from-amber-400 via-rose-400 to-pink-500 text-white py-2 px-4 rounded-2xl font-extrabold text-sm sm:text-base shadow">
+            🏆 じこベスト<ruby>更新<rt>こうしん</rt></ruby>！すごいぞ！ 🏆
+          </div>
+          <h3 class="text-xl sm:text-2xl font-extrabold text-amber-700">
+            🎉 <ruby>計算<rt>けいさん</rt></ruby>ドリル クリア！
+          </h3>
+          <div class="grid grid-cols-2 gap-3 max-w-sm mx-auto">
+            <div class="bg-emerald-50 rounded-2xl p-3 border border-emerald-200">
+              <div class="text-xs font-bold text-emerald-700"><ruby>正解数<rt>せいかいすう</rt></ruby></div>
+              <div class="text-2xl font-extrabold text-emerald-600"><span id="drill-res-score">10</span> / 10</div>
+            </div>
+            <div class="bg-sky-50 rounded-2xl p-3 border border-sky-200">
+              <div class="text-xs font-bold text-sky-700">タイム</div>
+              <div class="text-2xl font-extrabold text-sky-600"><span id="drill-res-time">0.0</span><ruby>秒<rt>びょう</rt></ruby></div>
+            </div>
+          </div>
+          <div id="drill-bonus-note" class="text-xs sm:text-sm font-extrabold text-rose-600"></div>
+          <div class="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+            <button id="drill-gacha-btn" type="button" class="btn-primary bg-gradient-to-r from-amber-500 to-rose-500 hover:brightness-105 active:scale-95 text-white font-extrabold px-6 py-3 rounded-2xl shadow-lg text-base transition">
+              🎁 どうぶつをよぶ（ガチャ）
+            </button>
+            <button id="drill-back-btn" type="button" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-extrabold px-5 py-3 rounded-2xl text-sm transition">
+              カテゴリーへ<ruby>戻<rt>もど</rt></ruby>る
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         タブ3: ぶんしょうだい（文章問題：1回5問・図解解説付き）
+    ========================================================== -->
+    <section id="tab-word" class="tab-panel hidden space-y-3">
+      <!-- カテゴリー選択画面 -->
+      <div id="word-menu" class="space-y-3">
+        <div class="bg-white rounded-3xl p-4 sm:p-5 shadow-sm border-2 border-emerald-200">
+          <h2 class="text-base sm:text-lg font-extrabold text-emerald-700 mb-1">
+            📖 <ruby>文章問題<rt>ぶんしょうもんだい</rt></ruby>（1<ruby>回<rt>かい</rt></ruby> 5<ruby>問<rt>もん</rt></ruby>・<ruby>図解<rt>ずかい</rt></ruby><ruby>解説<rt>かいせつ</rt></ruby>つき）
+          </h2>
+          <p class="text-xs sm:text-sm font-bold text-slate-500 mb-3">
+            1<ruby>問<rt>もん</rt></ruby>ごとに<strong>どうぶつの<ruby>線分図<rt>せんぶんず</rt></ruby>アニメーション</strong>で<ruby>考<rt>かんが</rt></ruby>えかたがわかるよ！
+          </p>
+          <div id="word-cat-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+        </div>
+      </div>
+
+      <!-- プレイ中画面 -->
+      <div id="word-play" class="hidden space-y-2.5">
+        <div class="bg-white rounded-3xl p-3.5 sm:p-5 compact-card shadow-sm border-2 border-emerald-200 space-y-3">
+          <div class="flex items-center justify-between text-xs sm:text-sm font-extrabold">
+            <button id="word-quit-btn" type="button" class="text-slate-400 hover:text-slate-600 px-2 py-1 rounded-lg bg-slate-100">
+              ← やめる
+            </button>
+            <div class="bg-emerald-100 text-emerald-700 px-3 py-1 rounded-full">
+              <span id="word-q-num">1</span> / 5 <ruby>問目<rt>もんめ</rt></ruby>
+            </div>
+            <div class="bg-amber-100 text-amber-800 px-3 py-1 rounded-full">
+              <ruby>正解<rt>せいかい</rt></ruby>：<span id="word-score-live">0</span>
+            </div>
+          </div>
+
+          <div class="bg-emerald-50/70 rounded-2xl p-3.5 compact-question border-2 border-emerald-200 space-y-2.5">
+            <div class="flex items-center gap-2.5">
+              <div id="word-q-icons" class="flex items-center -space-x-2 shrink-0"></div>
+              <div id="word-q-text" class="text-sm sm:text-base font-extrabold text-slate-800 leading-relaxed"></div>
+            </div>
+            <div class="flex items-center justify-center gap-2 pt-1">
+              <span class="text-xs sm:text-sm font-extrabold text-slate-600"><ruby>答<rt>こた</rt></ruby>え：</span>
+              <div id="word-input-display" class="min-w-[120px] sm:min-w-[150px] h-12 bg-white rounded-2xl border-2 border-emerald-400 flex items-center justify-center text-2xl font-extrabold text-emerald-700 px-3 shadow-inner">
+                <span class="text-slate-300">?</span>
+              </div>
+              <span id="word-answer-unit" class="text-sm sm:text-base font-extrabold text-slate-700"></span>
+            </div>
+          </div>
+
+          <!-- 専用カスタムテンキー -->
+          <div id="word-keypad" class="bg-slate-100 rounded-2xl p-2.5 compact-keypad grid grid-cols-4 gap-2 select-none"></div>
+        </div>
+      </div>
+
+      <!-- 結果画面 -->
+      <div id="word-result" class="hidden">
+        <div class="bg-white rounded-3xl p-5 shadow-md border-2 border-emerald-300 text-center space-y-3 pop-in">
+          <h3 class="text-xl sm:text-2xl font-extrabold text-emerald-700">
+            🎉 <ruby>文章問題<rt>ぶんしょうもんだい</rt></ruby> クリア！
+          </h3>
+          <div class="bg-emerald-50 rounded-2xl p-4 border border-emerald-200 max-w-xs mx-auto">
+            <div class="text-xs font-bold text-emerald-700"><ruby>正解数<rt>せいかいすう</rt></ruby></div>
+            <div class="text-3xl font-extrabold text-emerald-600"><span id="word-res-score">5</span> / 5</div>
+          </div>
+          <div id="word-bonus-note" class="text-xs sm:text-sm font-extrabold text-rose-600"></div>
+          <div class="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+            <button id="word-gacha-btn" type="button" class="btn-primary bg-gradient-to-r from-emerald-500 to-teal-500 hover:brightness-105 active:scale-95 text-white font-extrabold px-6 py-3 rounded-2xl shadow-lg text-base transition">
+              🎁 どうぶつをよぶ（ガチャ）
+            </button>
+            <button id="word-back-btn" type="button" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-extrabold px-5 py-3 rounded-2xl text-sm transition">
+              カテゴリーへ<ruby>戻<rt>もど</rt></ruby>る
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         タブ4: どうぶつずかん（コレクション報酬）
+    ========================================================== -->
+    <section id="tab-zukan" class="tab-panel hidden space-y-3">
+      <div class="bg-white rounded-3xl p-4 sm:p-5 shadow-sm border-2 border-amber-200 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base sm:text-lg font-extrabold text-amber-700">
+              🐾 どうぶつずかん（<span id="zukan-count">0</span> / 16 <ruby>種類<rt>しゅるい</rt></ruby>）
+            </h2>
+            <p class="text-xs font-bold text-slate-500">
+              <ruby>見<rt>み</rt></ruby>つけたどうぶつをタップすると、ほんとうの<ruby>速<rt>はや</rt></ruby>さの<ruby>豆知識<rt>まめちしき</rt></ruby>がよめるよ！
+            </p>
+          </div>
+          <div class="text-xs font-extrabold bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-xl text-amber-800">
+            クリア<ruby>回数<rt>かいすう</rt></ruby>：<span id="zukan-total-clears">0</span> <ruby>回<rt>かい</rt></ruby>
+          </div>
+        </div>
+
+        <div id="zukan-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- =========================================================
+       モーダル1: 文章問題の図解＆アニメーション解説モーダル
+  ========================================================== -->
+  <div id="word-explain-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3">
+    <div class="bg-white rounded-3xl max-w-lg w-full p-4 sm:p-5 shadow-2xl border-4 border-emerald-200 space-y-3 max-h-[90dvh] overflow-y-auto pop-in">
+      <div id="we-judge-banner" class="text-center py-2 rounded-2xl font-extrabold text-base sm:text-lg"></div>
+      <!-- 線分図ミニアニメーション -->
+      <div class="bg-gradient-to-b from-sky-50 to-emerald-50 rounded-2xl p-3 border-2 border-sky-200 space-y-2">
+        <div class="text-xs font-extrabold text-sky-700 flex items-center justify-between">
+          <span>🎬 <ruby>線分図<rt>せんぶんず</rt></ruby>で<ruby>確<rt>たし</rt></ruby>かめよう！</span>
+          <button id="we-replay-btn" type="button" class="bg-white text-sky-700 border border-sky-300 px-2.5 py-0.5 rounded-full text-[11px] hover:bg-sky-100">
+            ↺ もういちど<ruby>見<rt>み</rt></ruby>る
+          </button>
+        </div>
+        <div id="we-diagram" class="relative h-24 w-full select-none"></div>
+      </div>
+      <!-- 式と考え方 -->
+      <div class="bg-amber-50 rounded-2xl p-3 border border-amber-200 space-y-1.5 text-xs sm:text-sm font-bold text-slate-700">
+        <div class="text-amber-800 font-extrabold">💡 <ruby>考<rt>かんが</rt></ruby>えかた と <ruby>式<rt>しき</rt></ruby></div>
+        <div id="we-formula" class="text-base sm:text-lg font-extrabold text-rose-600 bg-white px-3 py-1.5 rounded-xl border border-amber-200 text-center"></div>
+        <p id="we-explanation" class="leading-relaxed"></p>
+      </div>
+      <button id="we-next-btn" type="button" class="btn-primary w-full bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold py-3 rounded-2xl shadow-md text-base transition">
+        つぎへすすむ →
+      </button>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       モーダル2: どうぶつおやつガチャモーダル
+  ========================================================== -->
+  <div id="gacha-modal" class="fixed inset-0 z-50 hidden bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-3">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-5 shadow-2xl border-4 border-amber-300 text-center space-y-3 pop-in">
+      <div id="gacha-stage-wait" class="space-y-3">
+        <h3 class="text-lg font-extrabold text-amber-700">🍪 おやつで どうぶつをよぼう！</h3>
+        <div class="text-6xl py-4 gacha-shake">🎁</div>
+        <p class="text-xs sm:text-sm font-bold text-slate-500">どのどうぶつが<ruby>来<rt>く</rt></ruby>るかな？</p>
+        <button id="gacha-open-btn" type="button" class="btn-primary w-full bg-gradient-to-r from-amber-500 to-rose-500 text-white font-extrabold py-3 rounded-2xl shadow-lg text-base">
+          ✨ ひらく！
+        </button>
+      </div>
+
+      <div id="gacha-stage-result" class="hidden space-y-3 pop-in">
+        <div id="gacha-rarity-badge" class="inline-block px-3 py-1 rounded-full text-xs font-extrabold text-white"></div>
+        <div id="gacha-new-badge" class="hidden inline-block ml-1 px-2.5 py-1 rounded-full text-xs font-extrabold bg-rose-500 text-white">NEW!</div>
+        <div id="gacha-animal-svg" class="w-36 h-36 mx-auto animal-float"></div>
+        <div id="gacha-animal-name" class="text-xl font-extrabold text-slate-800"></div>
+        <div id="gacha-animal-fact" class="text-xs font-bold text-slate-600 bg-amber-50 rounded-xl p-2.5 border border-amber-200 leading-relaxed"></div>
+        <button id="gacha-close-btn" type="button" class="btn-primary w-full bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold py-2.5 rounded-2xl shadow text-sm sm:text-base">
+          やったね！とじる
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       モーダル3: ずかん詳細モーダル
+  ========================================================== -->
+  <div id="zukan-detail-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-5 shadow-2xl border-4 border-amber-200 text-center space-y-3 pop-in">
+      <div class="flex justify-between items-center">
+        <span id="zd-rarity" class="px-3 py-0.5 rounded-full text-xs font-extrabold text-white"></span>
+        <span id="zd-count" class="text-xs font-extrabold text-slate-500"></span>
+      </div>
+      <div id="zd-svg" class="w-40 h-40 mx-auto animal-float"></div>
+      <h3 id="zd-name" class="text-xl font-extrabold text-slate-800"></h3>
+      <div class="bg-sky-50 rounded-2xl p-3 border border-sky-200">
+        <div class="text-xs font-bold text-sky-700">⚡ ほんとうの<ruby>速<rt>はや</rt></ruby>さ</div>
+        <div id="zd-speed" class="text-lg font-extrabold text-sky-800 mt-0.5"></div>
+      </div>
+      <p id="zd-fact" class="text-xs sm:text-sm font-bold text-slate-600 bg-amber-50 rounded-2xl p-3 border border-amber-200 text-left leading-relaxed"></p>
+      <button id="zd-close-btn" type="button" class="w-full bg-slate-200 hover:bg-slate-300 text-slate-700 font-extrabold py-2.5 rounded-2xl text-sm">
+        とじる
+      </button>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       モーダル4: ひみつのあいことば（Firebaseクラウド同期）
+  ========================================================== -->
+  <div id="sync-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-5 shadow-2xl border-4 border-sky-200 space-y-3 pop-in">
+      <h3 class="text-lg font-extrabold text-sky-700 flex items-center gap-1.5">
+        <span>🔑</span>
+        <span>ひみつのあいことば<ruby>同期<rt>どうき</rt></ruby></span>
+      </h3>
+      <p class="text-xs font-bold text-slate-600 leading-relaxed">
+        すきな「あいことば」を<ruby>決<rt>き</rt></ruby>めると、べつのスマホやタブレットと<ruby>図鑑<rt>ずかん</rt></ruby>やベストタイムを<ruby>共有<rt>きょうゆう</rt></ruby>できるよ！
+      </p>
+      <input id="sync-code-input" type="text" maxlength="20" placeholder="れい：うさぎ123" class="w-full px-3.5 py-2.5 rounded-xl border-2 border-sky-300 font-bold text-sm focus:outline-none focus:border-sky-500">
+      <div id="sync-modal-status" class="text-xs font-bold text-slate-500 bg-slate-50 rounded-xl p-2.5 border border-slate-200"></div>
+      <div class="flex gap-2">
+        <button id="sync-save-btn" type="button" class="btn-primary flex-1 bg-sky-500 hover:bg-sky-600 text-white font-extrabold py-2.5 rounded-xl text-sm">
+          <ruby>保存<rt>ほぞん</rt></ruby>して<ruby>同期<rt>どうき</rt></ruby>
+        </button>
+        <button id="sync-close-btn" type="button" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-extrabold px-4 py-2.5 rounded-xl text-sm">
+          とじる
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* =========================================================================
+       1. サウンドエンジン（Web Audio API 合成効果音）
+    ========================================================================= */
+    const Sound = {
+      ctx: null,
+      muted: false,
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+      },
+      playTone(freq, duration, type = 'sine', vol = 0.14, delay = 0) {
+        if (this.muted) return;
+        this.init();
+        if (!this.ctx) return;
+        try {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, this.ctx.currentTime + delay);
+          gain.gain.setValueAtTime(vol, this.ctx.currentTime + delay);
+          gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + delay + duration);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(this.ctx.currentTime + delay);
+          osc.stop(this.ctx.currentTime + delay + duration + 0.02);
+        } catch (e) {}
+      },
+      tap() { this.playTone(620, 0.06, 'triangle', 0.1); },
+      correct() {
+        this.playTone(587.33, 0.11, 'sine', 0.15, 0);
+        this.playTone(880, 0.22, 'sine', 0.16, 0.09);
+      },
+      wrong() {
+        this.playTone(240, 0.15, 'sawtooth', 0.1, 0);
+        this.playTone(190, 0.22, 'sawtooth', 0.1, 0.13);
+      },
+      gacha() {
+        const notes = [523, 587, 659, 784, 1046];
+        notes.forEach((n, i) => this.playTone(n, 0.12, 'triangle', 0.14, i * 0.07));
+      },
+      fanfare() {
+        const seq = [[523.25, 0], [659.25, 0.1], [783.99, 0.2], [1046.5, 0.32]];
+        seq.forEach(([f, d]) => this.playTone(f, 0.28, 'triangle', 0.16, d));
+      }
+    };
+
+    /* =========================================================================
+       2. 16種類のかわいいオリジナルSVG動物イラスト＆図鑑データ
+    ========================================================================= */
+    const RARITY_INFO = {
+      N:  { label: 'ノーマル',       color: 'bg-slate-400',  border: 'border-slate-200',  bg: 'bg-slate-50' },
+      R:  { label: 'レア',           color: 'bg-sky-500',    border: 'border-sky-300',    bg: 'bg-sky-50' },
+      SR: { label: 'スーパーレア',   color: 'bg-purple-500', border: 'border-purple-300', bg: 'bg-purple-50' },
+      UR: { label: 'ウルトラレア',   color: 'bg-amber-500',  border: 'border-amber-400',  bg: 'bg-amber-50' }
+    };
+
+    // 共通の顔パーツ描画ヘルパー
+    function cuteFace(cx = 50, cy = 58, cheekColor = '#FDA4AF') {
+      return `
+        <circle cx="${cx - 12}" cy="${cy - 4}" r="3.6" fill="#334155"/>
+        <circle cx="${cx - 13.2}" cy="${cy - 5.2}" r="1.2" fill="#FFFFFF"/>
+        <circle cx="${cx + 12}" cy="${cy - 4}" r="3.6" fill="#334155"/>
+        <circle cx="${cx + 10.8}" cy="${cy - 5.2}" r="1.2" fill="#FFFFFF"/>
+        <ellipse cx="${cx - 18}" cy="${cy + 3}" rx="5" ry="3" fill="${cheekColor}" opacity="0.7"/>
+        <ellipse cx="${cx + 18}" cy="${cy + 3}" rx="5" ry="3" fill="${cheekColor}" opacity="0.7"/>
+        <path d="M ${cx - 4} ${cy + 4} Q ${cx} ${cy + 8} ${cx + 4} ${cy + 4}" fill="none" stroke="#334155" stroke-width="2.2" stroke-linecap="round"/>
+      `;
+    }
+
+    const ANIMALS = [
+      {
+        id: 'rabbit', name: 'ウサギ', nameRuby: 'ウサギ', rarity: 'N',
+        realSpeed: '<ruby>時速<rt>じそく</rt></ruby> 50 km',
+        fact: 'ながい<ruby>後<rt>うし</rt></ruby>ろ<ruby>足<rt>あし</rt></ruby>でぴょんと<ruby>跳<rt>と</rt></ruby>ねて、<ruby>自動車<rt>じどうしゃ</rt></ruby>なみの<ruby>速<rt>はや</rt></ruby>さで<ruby>走<rt>はし</rt></ruby>れるよ！',
+        svg: `<svg viewBox="0 0 100 100" class="w-full h-full">
+          <ellipse cx="36" cy="24" rx="8" ry="20" fill="#FFF1F2" stroke="#F43F5E" stroke-width="2.5" transform="rotate(-10 36 24)"/>
+          <ellipse cx="36" cy="25" rx="4" ry="13" fill="#FDA4AF" transform="rotate(-10 36 25)"/>
+          <ellipse cx="64" cy="24" rx="8" ry="20" fill="#FFF1F2" stroke="#F43F5E" stroke-width="2.5" transform="rotate(10 64 24)"/>
+          <ellipse cx="64" cy="25" rx="4" ry="13" fill="#FDA4AF" transform="rotate(10 64 25)"/>
+          <circle cx="50" cy="60" r="30" fill="#FFF1F2" stroke="#F43F5E" stroke-width="2.5"/>
+          <ellipse cx="50" cy="61" rx="3.5" ry="2.5" fill="#FB7185"/>
+          ${cuteFace(50, 60)}
+        </svg>`
+      },
+      {
+        id: 'turtle', name: 'カメ', nameRuby: 'カメ', rarity: 'N',
+        realSpeed: '<ruby>時速<rt>じそく</rt></ruby> 0.3 km（<ruby>分速<rt>ふんそく</rt></ruby> 5 m）',
+        fact: '<ruby>陸上<rt>りくじょう</rt></ruby>ではのんびりだけど、<ruby>海<rt>うみ</rt></ruby>のウミガメは<ruby>時速<rt>じそく</rt></ruby>30kmで<ruby>泳<rt>およ</rt></ruby>ぐこともあるよ！',
+        svg: `<svg viewBox="0 0 100 100" class="w-full h-full">
+          <ellipse cx="30" cy="78" rx="9" ry="6" fill="#86EFAC" stroke="#15803D" stroke-width="2.5"/>
+          <ellipse cx="66" cy="78" rx="9" ry="6" fill="#86EFAC" stroke="#15803D" stroke-width="2.5"/>
+          <path d="M 18 68 C 18 35, 76 35, 76 68 Z" fill="#4ADE80" stroke="#15803D" stroke-width="2.5"/>
+          <path d="M 34 45 L 47 52 L 60 45 M 47 52 L 47 67" fill="none" stroke="#15803D" stroke-width="2"/>
+          <circle cx="80" cy="58" r="14" fill="#A7F3D0" stroke="#15803D" stroke-width="2.5"/>
+          <circle cx="84" cy="55" r="2.8" fill="#1E293B"/>
+          <circle cx="83.2" cy="54" r="1" fill="#FFF"/>
+          <ellipse cx="86" cy="60" rx="3" ry="1.8" fill="#FDA4AF"/>
+          <path d="M 81 63 Q 85 66 89 63" fill="none" stroke="#1E293B" stroke-width="2" stroke-linecap="round"/>
+        </svg>`
+      },
+      {
+        id: 'shiba', name: 'しばいぬ', nameRuby: 'しばいぬ', rarity: 'N',
+        realSpeed: '<ruby>時速<rt>じそく</rt></ruby> 30 km',
+        fact: 'くるんと<ruby>巻<rt>ま</rt></ruby>いたしっぽがチャームポイント。<ruby>元気<rt>げんき</rt></ruby>いっぱいに<ruby>公園<rt>こうえん</rt></ruby>を<ruby>駆<rt>か</rt></ruby>けまわるよ！',
+        svg: `<svg viewBox="0 0 100 100" class="w-full h-full">
+          <polygon points="22,42 28,15 44,32" fill="#FDBA74" stroke="#C2410C" stroke-width="2.5" stroke-linejoin="round"/>
+          <polygon points="78,42 72,15 56,32" fill="#FDBA74" stroke="#C2410C" stroke-width="2.5" stroke-linejoin="round"/>
+          <circle cx="50" cy="58" r="30" fill="#FDBA74" stroke="#C2410C" stroke-width="2.5"/>
+          <ellipse cx="50" cy="69" rx="22" ry="17" fill="#FFF7ED"/>
+          <ellipse cx="39" cy="48" rx="3.5" ry="2.2" fill="#FFF7ED"/>
+          <ellipse cx="61" cy="48" rx="3.5" ry="2.2" fill="#FFF7ED"/>
+          <ellipse cx="50" cy="61" rx="4.5" ry="3.2" fill="#334155"/>
+          ${cuteFace(50, 61)}
+        </svg>`
+      },
+      {
+        id: 'cat', name: 'みけねこ', nameRuby: 'みけねこ', rarity: 'N',
+        realSpeed: '<ruby>時速<rt>じそく</rt></ruby> 48 km',
+        fact: '<ruby>短<rt>みじか</rt></ruby>い<ruby>距離<rt>きょり</rt></ruby>ならウサイン・ボルト<ruby>選手<rt>せんしゅ</rt></ruby>よりも<ruby>速<rt>はや</rt></ruby>く<ruby>走<rt>はし</rt></ruby>れるんだよ！',
+        svg: `<svg viewBox="0 0 100 100" class="w-full h-full">
+          <polygon points="22,45 25,18 45,34" fill="#FFFBEB" stroke="#78350F" stroke-width="2.5" stroke-linejoin="round"/>
+          <polygon points="78,45 75,18 55,34" fill="#FDBA74" stroke="#78350F" stroke-width="2.5" stroke-linejoin="round"/>
+          <circle cx="50" cy="58" r="30" fill="#FFFBEB" stroke="#78350F" stroke-width="2.5"/>
+          <path d="M 24 44 Q 40 32 48 48 Q 34 55 24 44 Z" fill="#78350F" opacity="0.85"/>
+          <path d="M 60 32 Q 78 36 77 54 Q 64 52 60 32 Z" fill="#FB923C" opacity="0.85"/>
+          <line x1="16" y1="58" x2="29" y2="60" stroke="#78350F" stroke-width="2" stroke-linecap="round"/>
+          <line x1="16" y1="65" x2="29" y2="64" stroke="#78350F" stroke-width="2" stroke-linecap="round"/>
+          <line x1="84" y1="58" x2="71" y2="60" stroke="#78350F" stroke-width="2" stroke-linecap="round"/>
+          <line x1="84" y1="65" x2="71" y2="64" stroke="#78350F" stroke-width="2" stroke-linecap="round"/>
+          <polygon points="47,60 53,60 50,63" fill="#FB7185"/>
+          ${cuteFace(50, 60)}
+        </svg>`
+      },
+      {
+        id: 'squirrel', name: 'リス', nameRuby: 'リス', rarity: 'N',
+        realSpeed: '<ruby>時速<rt>じそく</rt></ruby> 20 km',
+        fact: 'ほっぺにどんぐりをいっぱい<ruby>詰<rt>つ</rt></ruby>めて、<ruby>木<rt>き</rt></ruby>の<ruby>枝<rt>えだ</rt></ruby>をぴょんぴょん<ruby>走<rt>はし</rt></ruby>るよ！',
+        svg: `<svg viewBox="0 0 100 100" class="w-full h-full">
+          <circle cx="76" cy="48" r="18" fill="#D97706" stroke="#92400E" stroke-width="2.5"/>
+          <circle cx="30" cy="30" r="10" fill="#F59E0B" stroke="#92400E" stroke-width="2.5"/>
+          <circle cx="62" cy="30" r="10" fill="#F59E0B" stroke="#92400E" stroke-width="2.5"/>
+          <ellipse cx="46" cy="58" rx="28" ry="26" fill="#FBBF24" stroke="#92400E" stroke-width="2.5"/>
+          <ellipse cx="46" cy="68" rx="18" ry="13" fill="#FEF3C7"/>
+          <circle cx="46" cy="60" r="3" fill="#78350F"/>
+          ${cuteFace(46, 60)}
+        </svg>`
+      },
+      {
+        id: 'panda', name: 'パンダ', nameRuby: 'パンダ', rarity: 'N',
+        realSpeed: '<ruby>時速<rt>じそく</rt></ruby> 32 km',
+        fact: 'いつもはのんびり<ruby>竹<rt>たけ</rt></ruby>を<ruby>食<rt>た</rt></ruby>べているけど、ほんきで<ruby>走<rt>はし</rt></ruby>ると<ruby>自転車<rt>じてんしゃ</rt></ruby>より<ruby>速<rt>はや</rt></ruby>いよ！',
+        svg: `<svg viewBox="0 0 100 100" class="w-full h-full">
+          <circle cx="26" cy="30" r="11" fill="#334155"/>
+          <circle cx="74" cy="30" r="11" fill="#334155"/>
+          <circle cx="50" cy="58" r="31" fill="#FFFFFF" stroke="#334155" stroke-width="2.5"/>
+          <ellipse cx="37" cy="55" rx="9" ry="7" fill="#334155" transform="rotate(-18 37 55)"/>
+          <ellipse cx="63" cy="55" rx="9" ry="7" fill="#334155" transform="rotate(18 63 55)"/>
+          <circle cx="38" cy="54" r="2.2" fill="#FFFFFF"/>
+          <circle cx="62" cy="54" r="2.2" fill="#FFFFFF"/>
+          <ellipse cx="50" cy="63" rx="4.5" ry="3" fill="#334155"/>
+          <ellipse cx="29" cy="64" rx="5" ry="3" fill="#FDA4AF" opacity="0.7"/>
+          <ellipse cx="71" cy="64" rx="5" ry="3" fill="#FDA4AF" opacity="0.7"/>
+          <path d="M 45 69 Q 50 73 55 69" fill="none" stroke="#334155" stroke-width="2.2" stroke-linecap="round"/>
+        </svg>`
+      },
+      {
+        id: 'koala', name: 'コアラ', nameRuby: 'コアラ', rarity: 'R',
+        realSpeed: '<ruby>時速<rt>じそく</rt></ruby> 10 km',
+        fact: '1<ruby>日<rt>にち</rt></ruby>のほとんどを<ruby>木<rt>き</rt></ruby>の<ruby>上<rt>うえ</rt></ruby>でねて<ruby>過<rt>す</rt></ruby>ごす、のんびりやさんだよ！',
+        svg: `<svg viewBox="0 0 100 100" class="w-full h-full">
+          <circle cx="20" cy="48" r="15" fill="#CBD5E1" stroke="#475569" stroke-width="2.5"/>
+          <circle cx="20" cy="48" r="8" fill="#F1F5F9"/>
+          <circle cx="80" cy="48" r="15" fill="#CBD5E1" stroke="#475569" stroke-width="2.5"/>
+          <circle cx="80" cy="48" r="8" fill="#F1F5F9"/>
+          <circle cx="50" cy="56" r="29" fill="#CBD5E1" stroke="#475569" stroke-width="2.5"/>
+          <ellipse cx="50" cy="59" rx="7" ry="10" fill="#475569"/>
+          ${cuteFace(50, 62)}
+        </svg>`
+      },
+      {
+        id: 'penguin', name: 'ペンギン', nameRuby: 'ペンギン', rarity: 'R',
+        realSpeed: '<ruby>水<rt>みず</rt></ruby>の<ruby>中<rt>なか</rt></ruby>で <ruby>時速<rt>じそく</rt></ruby> 36 km',
+        fact: 'よちよち<ruby>歩<rt>ある</rt></ruby>くけど、<ruby>海<rt>うみ</rt></ruby>に<ruby>入<rt>はい</rt></ruby>ると<ruby>空<rt>そら</rt></ruby>を<ruby>飛<rt>と</rt></ruby>ぶように<ruby>速<rt>はや</rt></ruby>く<ruby>泳<rt>およ</rt></ruby>ぐよ！',
+        svg: `<svg viewBox="0 0 100 100" class="w-full h-full">
+          <ellipse cx="50" cy="56" rx="28" ry="33" fill="#38BDF8" stroke="#0369A1" stroke-width="2.5"/>
+          <ellipse cx="50" cy="64" rx="21" ry="23" fill="#FFFFFF"/>
+          <ellipse cx="22" cy="60" rx="6" ry="13" fill="#38BDF8" stroke="#0369A1" stroke-width="2.5" transform="rotate(20 22 60)"/>
+          <ellipse cx="78" cy="60" rx="6" ry="13" fill="#38BDF8" stroke="#0369A1" stroke-width="2.5" transform="rotate(-20 78 60)"/>
+          <polygon points="43,58 57,58 50,67" fill="#FBBF24" stroke="#B45309" stroke-width="2" stroke-linejoin="round"/>
+          <circle cx="38" cy="50" r="3.5" fill="#1E293B"/>
+          <circle cx="37" cy="49" r="1.2" fill="#FFF"/>
+          <circle cx="62" cy="50" r="3.5" fill="#1E293B"/>
+          <circle cx="61" cy="49" r="1.2" fill="#FFF"/>
+          <ellipse cx="32" cy="57" rx="4.5" ry="2.5" fill="#FDA4AF"/>
+          <ellipse cx="68" cy="57" rx="4.5" ry="2.5" fill="#FDA4AF"/>
+        </svg>`
+      },
+      {
+        id: 'horse', name: 'ウマ', nameRuby: 'ウマ', rarity: 'R',
+        realSpeed: '<ruby>時速<rt>じそく</rt></ruby> 70 km',
+        fact: '<ruby>長<rt>なが</rt></ruby>い<ruby>距離<rt>きょり</rt></ruby>をぐんぐん<ruby>走<rt>はし</rt></ruby>れるスタミナの<ruby>持<rt>も</rt></ruby>ち<ruby>主<rt>ぬし</rt></ruby>。<ruby>高速道路<rt>こうそくどうろ</rt></ruby>の<ruby>車<rt>くるま</rt></ruby>なみだよ！',
+        svg: `<svg viewBox="0 0 100 100" class="w-full h-full">
+          <polygon points="28,36 32,14 44,28" fill="#B45309" stroke="#78350F" stroke-width="2.5" stroke-linejoin="round"/>
+          <polygon points="72,36 68,14 56,28" fill="#B45309" stroke="#78350F" stroke-width="2.5" stroke-linejoin="round"/>
+          <rect x="24" y="28" width="52" height="58" rx="24" fill="#D97706" stroke="#78350F" stroke-width="2.5"/>
+          <path d="M 42 26 Q 50 18 58 26 Q 54 38 46 38 Z" fill="#78350F"/>
+          <ellipse cx="50" cy="70" rx="20" ry="14" fill="#FDE68A"/>
+          <circle cx="43" cy="67" r="2.2" fill="#78350F"/>
+          <circle cx="57" cy="67" r="2.2" fill="#78350F"/>
+          ${cuteFace(50, 54)}
+        </svg>`
+      },
+      {
+        id: 'kangaroo', name: 'カンガルー', nameRuby: 'カンガルー', rarity: 'R',
+        realSpeed: '<ruby>時速<rt>じそく</rt></ruby> 60 km',
+        fact: '1<ruby>回<rt>かい</rt></ruby>のジャンプでなんと8mも<ruby>跳<rt>と</rt></ruby>べるよ！バネみたいな<ruby>足<rt>あし</rt></ruby>だね！',
+        svg: `<svg viewBox="0 0 100 100" class="w-full h-full">
+          <ellipse cx="32" cy="24" rx="8" ry="18" fill="#FDBA74" stroke="#9A3412" stroke-width="2.5" transform="rotate(-18 32 24)"/>
+          <ellipse cx="68" cy="24" rx="8" ry="18" fill="#FDBA74" stroke="#9A3412" stroke-width="2.5" transform="rotate(18 68 24)"/>
+          <ellipse cx="50" cy="58" rx="27" ry="29" fill="#FB923C" stroke="#9A3412" stroke-width="2.5"/>
+          <ellipse cx="50" cy="69" rx="17" ry="14" fill="#FFEDD5"/>
+          <ellipse cx="50" cy="63" rx="4" ry="2.8" fill="#7C2D12"/>
+          ${cuteFace(50, 58)}
+        </svg>`
+      },
+      {
+        id: 'elephant', name: 'ゾウ', nameRuby: 'ゾウ', rarity: 'R',
+        realSpeed: '<ruby>時速<rt>じそく</rt></ruby> 40 km',
+        fact: '<ruby>体<rt>からだ</rt></ruby>はとても<ruby>大<rt>おお</rt></ruby>きいけれど、<ruby>全力<rt>ぜんりょく</rt></ruby>で<ruby>走<rt>はし</rt></ruby>ると<ruby>人間<rt>にんげん</rt></ruby>よりずっと<ruby>速<rt>はや</rt></ruby>いんだよ！',
+        svg: `<svg viewBox="0 0 100 100" class="w-full h-full">
+          <ellipse cx="18" cy="54" rx="15" ry="22" fill="#93C5FD" stroke="#1D4ED8" stroke-width="2.5"/>
+          <ellipse cx="82" cy="54" rx="15" ry="22" fill="#93C5FD" stroke="#1D4ED8" stroke-width="2.5"/>
+          <circle cx="50" cy="54" r="28" fill="#BFDBFE" stroke="#1D4ED8" stroke-width="2.5"/>
+          <path d="M 45 60 Q 46 84 60 82 Q 66 80 62 74 Q 54 75 55 60" fill="#93C5FD" stroke="#1D4ED8" stroke-width="2.5" stroke-linecap="round"/>
+          <circle cx="38" cy="50" r="3.4" fill="#1E293B"/>
+          <circle cx="62" cy="50" r="3.4" fill="#1E293B"/>
+          <ellipse cx="32" cy="57" rx="4.5" ry="2.6" fill="#FDA4AF"/>
+          <ellipse cx="68" cy="57" rx="4.5" ry="2.6" fill="#FDA4AF"/>
+        </svg>`
+      },
+      {
+        id: 'giraffe', name: 'キリン', nameRuby: 'キリン', rarity: 'SR',
+        realSpeed: '<ruby>時速<rt>じそく</rt></ruby> 55 km',
+        fact: '<ruby>長<rt>なが</rt></ruby>い<ruby>足<rt>あし</rt></ruby>で1<ruby>歩<rt>ぽ</rt></ruby>がとっても<ruby>大<rt>おお</rt></ruby>きいから、ゆったり<ruby>見<rt>み</rt></ruby>えてもすごく<ruby>速<rt>はや</rt></ruby>いよ！',
+        svg: `<svg viewBox="0 0 100 100" class="w-full h-full">
+          <line x1="38" y1="30" x2="34" y2="14" stroke="#B45309" stroke-width="4" stroke-linecap="round"/>
+          <circle cx="34" cy="14" r="4.5" fill="#92400E"/>
+          <line x1="62" y1="30" x2="66" y2="14" stroke="#B45309" stroke-width="4" stroke-linecap="round"/>
+          <circle cx="66" cy="14" r="4.5" fill="#92400E"/>
+          <ellipse cx="22" cy="40" rx="9" ry="5" fill="#FDE047" stroke="#A16207" stroke-width="2.2" transform="rotate(-20 22 40)"/>
+          <ellipse cx="78" cy="40" rx="9" ry="5" fill="#FDE047" stroke="#A16207" stroke-width="2.2" transform="rotate(20 78 40)"/>
+          <rect x="24" y="28" width="52" height="58" rx="24" fill="#FEF08A" stroke="#A16207" stroke-width="2.5"/>
+          <circle cx="34" cy="42" r="5" fill="#D97706" opacity="0.65"/>
+          <circle cx="66" cy="44" r="4.5" fill="#D97706" opacity="0.65"/>
+          <ellipse cx="50" cy="72" rx="18" ry="12" fill="#FEF9C3"/>
+          ${cuteFace(50, 58)}
+        </svg>`
+      },
+      {
+        id: 'lion', name: 'ライオン', nameRuby: 'ライオン', rarity: 'SR',
+        realSpeed: '<ruby>時速<rt>じそく</rt></ruby> 80 km',
+        fact: 'サバンナの<ruby>王様<rt>おうさま</rt></ruby>！<ruby>獲物<rt>えもの</rt></ruby>を<ruby>追<rt>お</rt></ruby>いかけるときのダッシュ<ruby>力<rt>りょく</rt></ruby>はばつぐんだよ！',
+        svg: `<svg viewBox="0 0 100 100" class="w-full h-full">
+          <circle cx="50" cy="54" r="38" fill="#F59E0B" stroke="#B45309" stroke-width="2.5" stroke-dasharray="10 4"/>
+          <circle cx="28" cy="30" r="8" fill="#FCD34D" stroke="#B45309" stroke-width="2.2"/>
+          <circle cx="72" cy="30" r="8" fill="#FCD34D" stroke="#B45309" stroke-width="2.2"/>
+          <circle cx="50" cy="55" r="25" fill="#FDE68A" stroke="#B45309" stroke-width="2.5"/>
+          <polygon points="46,56 54,56 50,61" fill="#92400E"/>
+          ${cuteFace(50, 56)}
+        </svg>`
+      },
+      {
+        id: 'sloth', name: 'ナマケモノ', nameRuby: 'ナマケモノ', rarity: 'SR',
+        realSpeed: '<ruby>時速<rt>じそく</rt></ruby> 0.24 km（<ruby>分速<rt>ふんそく</rt></ruby> 4 m）',
+        fact: '<ruby>世界<rt>せかい</rt></ruby>でいちばんのんびりな<ruby>哺乳類<rt>ほにゅうるい</rt></ruby>。<ruby>省エネ<rt>しょうえね</rt></ruby>の<ruby>達人<rt>たつじん</rt></ruby>だよ！',
+        svg: `<svg viewBox="0 0 100 100" class="w-full h-full">
+          <circle cx="50" cy="56" r="32" fill="#A8A29E" stroke="#57534E" stroke-width="2.5"/>
+          <ellipse cx="50" cy="60" rx="25" ry="21" fill="#F5F5F4"/>
+          <ellipse cx="36" cy="56" rx="9" ry="6" fill="#78716C" transform="rotate(-12 36 56)"/>
+          <ellipse cx="64" cy="56" rx="9" ry="6" fill="#78716C" transform="rotate(12 64 56)"/>
+          <path d="M 32 56 Q 36 53 40 56" fill="none" stroke="#FFF" stroke-width="2.2" stroke-linecap="round"/>
+          <path d="M 60 56 Q 64 53 68 56" fill="none" stroke="#FFF" stroke-width="2.2" stroke-linecap="round"/>
+          <ellipse cx="50" cy="63" rx="4.5" ry="3" fill="#44403C"/>
+          <path d="M 43 70 Q 50 75 57 70" fill="none" stroke="#44403C" stroke-width="2.2" stroke-linecap="round"/>
+        </svg>`
+      },
+      {
+        id: 'cheetah', name: 'チーター', nameRuby: 'チーター', rarity: 'UR',
+        realSpeed: '<ruby>時速<rt>じそく</rt></ruby> 110 km（<ruby>秒速<rt>びょうそく</rt></ruby> 約30 m）',
+        fact: '<ruby>地上<rt>ちじょう</rt></ruby><ruby>最速<rt>さいそく</rt></ruby>の<ruby>動物<rt>どうぶつ</rt></ruby>！スタートしてからたった3<ruby>秒<rt>びょう</rt></ruby>で<ruby>時速<rt>じそく</rt></ruby>100kmになるよ！',
+        svg: `<svg viewBox="0 0 100 100" class="w-full h-full">
+          <circle cx="27" cy="30" r="9" fill="#FACC15" stroke="#A16207" stroke-width="2.5"/>
+          <circle cx="73" cy="30" r="9" fill="#FACC15" stroke="#A16207" stroke-width="2.5"/>
+          <circle cx="50" cy="56" r="30" fill="#FDE047" stroke="#A16207" stroke-width="2.5"/>
+          <circle cx="34" cy="38" r="2.6" fill="#422006"/>
+          <circle cx="50" cy="34" r="2.6" fill="#422006"/>
+          <circle cx="66" cy="38" r="2.6" fill="#422006"/>
+          <path d="M 38 56 L 42 68" stroke="#422006" stroke-width="2.8" stroke-linecap="round"/>
+          <path d="M 62 56 L 58 68" stroke="#422006" stroke-width="2.8" stroke-linecap="round"/>
+          <polygon points="46,59 54,59 50,64" fill="#422006"/>
+          ${cuteFace(50, 57)}
+        </svg>`
+      },
+      {
+        id: 'falcon', name: 'ハヤブサ', nameRuby: 'ハヤブサ', rarity: 'UR',
+        realSpeed: '<ruby>時速<rt>じそく</rt></ruby> 300 km<ruby>以上<rt>いじょう</rt></ruby>！',
+        fact: '<ruby>空<rt>そら</rt></ruby>から<ruby>急降下<rt>きゅうこうか</rt></ruby>すると、<ruby>新幹線<rt>しんかんせん</rt></ruby>と同じくらいの<ruby>速<rt>はや</rt></ruby>さになる<ruby>地球<rt>ちきゅう</rt></ruby><ruby>最速<rt>さいそく</rt></ruby>の<ruby>鳥<rt>とり</rt></ruby>だよ！',
+        svg: `<svg viewBox="0 0 100 100" class="w-full h-full">
+          <path d="M 10 56 Q 28 32 45 48 L 22 68 Z" fill="#64748B" stroke="#1E293B" stroke-width="2.5" stroke-linejoin="round"/>
+          <path d="M 90 56 Q 72 32 55 48 L 78 68 Z" fill="#64748B" stroke="#1E293B" stroke-width="2.5" stroke-linejoin="round"/>
+          <circle cx="50" cy="54" r="26" fill="#94A3B8" stroke="#1E293B" stroke-width="2.5"/>
+          <path d="M 30 56 Q 50 48 70 56 Q 68 78 50 80 Q 32 78 30 56 Z" fill="#F8FAFC"/>
+          <polygon points="44,56 56,56 50,67" fill="#F59E0B" stroke="#B45309" stroke-width="2" stroke-linejoin="round"/>
+          <circle cx="38" cy="48" r="3.8" fill="#1E293B"/>
+          <circle cx="37" cy="47" r="1.2" fill="#FFF"/>
+          <circle cx="62" cy="48" r="3.8" fill="#1E293B"/>
+          <circle cx="61" cy="47" r="1.2" fill="#FFF"/>
+        </svg>`
+      }
+    ];
+
+    function getAnimal(id) {
+      return ANIMALS.find(a => a.id === id) || ANIMALS[0];
+    }
+
+    /* =========================================================================
+       3. データ保存（localStorage + Firebase Firestore クラウド同期）
+    ========================================================================= */
+    const STORAGE_KEY = 'animal_speed_lab_v1';
+
+    // Firebase設定（公開時にご自身のプロジェクト設定へ差し替え可能。未設定時は自動でローカル保存のみ動作）
+    const FIREBASE_CONFIG = {
+      apiKey: "YOUR_API_KEY",
+      authDomain: "YOUR_PROJECT.firebaseapp.com",
+      projectId: "YOUR_PROJECT_ID"
+    };
+
+    let db = null;
+    try {
+      if (typeof firebase !== 'undefined' && FIREBASE_CONFIG.apiKey !== 'YOUR_API_KEY') {
+        if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+        db = firebase.firestore();
+      }
+    } catch (e) {
+      db = null;
+    }
+
+    const Store = {
+      data: {
+        syncCode: '',
+        bestTimes: {},   // { catId: seconds }
+        totalClears: 0,
+        collection: {}   // { animalId: count }
+      },
+      load() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            this.data = Object.assign({ syncCode: '', bestTimes: {}, totalClears: 0, collection: {} }, parsed);
+          }
+        } catch (e) {}
+        this.updateBadges();
+      },
+      save() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data));
+        } catch (e) {}
+        this.updateBadges();
+        if (this.data.syncCode && db) {
+          this.pushToCloud().catch(() => {});
+        }
+      },
+      updateBadges() {
+        const owned = Object.keys(this.data.collection).filter(k => this.data.collection[k] > 0).length;
+        const badge = document.getElementById('zukan-badge');
+        if (badge) {
+          badge.textContent = `${owned}/${ANIMALS.length}`;
+          badge.classList.toggle('hidden', owned === 0);
+        }
+        const dot = document.getElementById('sync-status-dot');
+        if (dot) {
+          dot.className = 'w-2 h-2 rounded-full ' + (this.data.syncCode ? 'bg-emerald-300' : 'bg-amber-200');
+        }
+      },
+      mergeFrom(remote) {
+        if (!remote) return;
+        // ベストタイムはより速い方を優先
+        const rTimes = remote.bestTimes || {};
+        Object.keys(rTimes).forEach(k => {
+          if (typeof rTimes[k] === 'number' && (!this.data.bestTimes[k] || rTimes[k] < this.data.bestTimes[k])) {
+            this.data.bestTimes[k] = rTimes[k];
+          }
+        });
+        // クリア回数はより多い方を優先
+        if (typeof remote.totalClears === 'number' && remote.totalClears > this.data.totalClears) {
+          this.data.totalClears = remote.totalClears;
+        }
+        // 図鑑コレクションはより多い方を優先
+        const rCol = remote.collection || {};
+        Object.keys(rCol).forEach(k => {
+          if (typeof rCol[k] === 'number' && (!this.data.collection[k] || rCol[k] > this.data.collection[k])) {
+            this.data.collection[k] = rCol[k];
+          }
+        });
+      },
+      async syncWithCloud(code) {
+        this.data.syncCode = code;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data));
+        this.updateBadges();
+        if (!db) {
+          return { ok: true, localOnly: true };
+        }
+        try {
+          const ref = db.collection('saves').doc(code);
+          const snap = await ref.get();
+          if (snap.exists) {
+            this.mergeFrom(snap.data());
+          }
+          await ref.set({
+            bestTimes: this.data.bestTimes,
+            totalClears: this.data.totalClears,
+            collection: this.data.collection,
+            updatedAt: new Date().toISOString()
+          }, { merge: true });
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data));
+          this.updateBadges();
+          return { ok: true, localOnly: false };
+        } catch (e) {
+          return { ok: false, error: e.message };
+        }
+      },
+      async pushToCloud() {
+        if (!db || !this.data.syncCode) return;
+        await db.collection('saves').doc(this.data.syncCode).set({
+          bestTimes: this.data.bestTimes,
+          totalClears: this.data.totalClears,
+          collection: this.data.collection,
+          updatedAt: new Date().toISOString()
+        }, { merge: true });
+      }
+    };
+
+    /* =========================================================================
+       4. 共通UIユーティリティ（トースト・紙吹雪・カスタムテンキー）
+    ========================================================================= */
+    let toastTimer = null;
+    function showToast(html) {
+      const el = document.getElementById('toast-box');
+      el.innerHTML = html;
+      el.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+    }
+
+    // Canvas紙吹雪アニメーション
+    function launchConfetti(durationMs = 2800) {
+      const canvas = document.getElementById('confetti-canvas');
+      const ctx = canvas.getContext('2d');
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      const colors = ['#F59E0B', '#EC4899', '#3B82F6', '#10B981', '#A855F7', '#F43F5E'];
+      const pieces = Array.from({ length: 110 }, () => ({
+        x: Math.random() * canvas.width,
+        y: -20 - Math.random() * canvas.height * 0.4,
+        w: 7 + Math.random() * 7,
+        h: 10 + Math.random() * 8,
+        vx: (Math.random() - 0.5) * 4,
+        vy: 2.5 + Math.random() * 4.5,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 0.2,
+        color: colors[Math.floor(Math.random() * colors.length)]
+      }));
+      const start = performance.now();
+      function frame(now) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        pieces.forEach(p => {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.rot += p.vrot;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+          ctx.restore();
+        });
+        if (now - start < durationMs) {
+          requestAnimationFrame(frame);
+        } else {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+      }
+      requestAnimationFrame(frame);
+    }
+
+    // カスタムテンキー生成
+    function buildKeypad(containerId, onInput) {
+      const keys = [
+        '7', '8', '9', 'DEL',
+        '4', '5', '6', 'CLR',
+        '1', '2', '3', 'OK',
+        '0', '00', '.', 'OK_SPAN'
+      ];
+      const container = document.getElementById(containerId);
+      container.innerHTML = '';
+      // 4列×4行グリッド（OKボタンは右列下2マス結合）
+      const layout = [
+        { k: '7', label: '7', cls: 'bg-white text-slate-800' },
+        { k: '8', label: '8', cls: 'bg-white text-slate-800' },
+        { k: '9', label: '9', cls: 'bg-white text-slate-800' },
+        { k: 'DEL', label: '⌫', cls: 'bg-rose-100 text-rose-700' },
+        { k: '4', label: '4', cls: 'bg-white text-slate-800' },
+        { k: '5', label: '5', cls: 'bg-white text-slate-800' },
+        { k: '6', label: '6', cls: 'bg-white text-slate-800' },
+        { k: 'CLR', label: 'C', cls: 'bg-amber-100 text-amber-800' },
+        { k: '1', label: '1', cls: 'bg-white text-slate-800' },
+        { k: '2', label: '2', cls: 'bg-white text-slate-800' },
+        { k: '3', label: '3', cls: 'bg-white text-slate-800' },
+        { k: 'OK', label: 'けってい', cls: 'row-span-2 bg-emerald-500 text-white text-sm sm:text-base flex items-center justify-center' },
+        { k: '0', label: '0', cls: 'bg-white text-slate-800' },
+        { k: '00', label: '00', cls: 'bg-white text-slate-800' },
+        { k: '.', label: '.', cls: 'bg-white text-slate-800' }
+      ];
+      layout.forEach(item => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `keypad-btn rounded-xl py-3 font-extrabold text-xl ${item.cls}`;
+        btn.innerHTML = item.label;
+        btn.addEventListener('click', () => {
+          Sound.tap();
+          onInput(item.k);
+        });
+        container.appendChild(btn);
+      });
+    }
+
+    /* =========================================================================
+       5. タブ切替制御
+    ========================================================================= */
+    let currentTab = 'sim';
+    function switchMainTab(tabId) {
+      currentTab = tabId;
+      document.querySelectorAll('.tab-panel').forEach(el => el.classList.add('hidden'));
+      document.getElementById(`tab-${tabId}`).classList.remove('hidden');
+      document.querySelectorAll('.main-tab-btn').forEach(btn => {
+        const active = btn.dataset.tab === tabId;
+        btn.className = 'main-tab-btn rounded-xl py-2 px-1 text-xs sm:text-sm font-extrabold flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 transition relative ' +
+          (active ? 'bg-amber-400 text-white shadow-sm' : 'text-slate-600 hover:bg-amber-50');
+      });
+      if (tabId === 'zukan') renderZukan();
+      if (tabId === 'drill') renderDrillMenu();
+      if (tabId === 'word') renderWordMenu();
+    }
+
+    function switchSimSubTab(subId) {
+      document.querySelectorAll('.sim-subpanel').forEach(el => el.classList.add('hidden'));
+      document.getElementById(`sim-${subId}`).classList.remove('hidden');
+      document.querySelectorAll('.sim-subtab-btn').forEach(btn => {
+        const active = btn.dataset.subtab === subId;
+        btn.className = 'sim-subtab-btn py-2 px-2 rounded-xl text-xs sm:text-sm font-extrabold transition ' +
+          (active ? 'bg-white text-amber-700 shadow-sm' : 'text-amber-800/75 hover:bg-white/50');
+      });
+      // アニメーション停止
+      BasicSim.pause();
+      MeetSim.pause();
+      if (subId === 'unit') UnitSim.render();
+      if (subId === 'meet') MeetSim.render();
+    }
+
+    /* =========================================================================
+       6. シミュレーター①: きほん（1ぴきでしくみをみる）
+    ========================================================================= */
+    const BasicSim = {
+      animalId: 'rabbit',
+      speed: 60,
+      time: 0,
+      playing: false,
+      rafId: null,
+      lastTs: 0,
+      blockColors: ['#60A5FA', '#34D399', '#FBBF24', '#F472B6', '#A78BFA', '#38BDF8', '#4ADE80', '#FB923C', '#E879F9', '#2DD4BF'],
+
+      init() {
+        const pickIds = ['turtle', 'rabbit', 'shiba', 'horse', 'cheetah'];
+        const picker = document.getElementById('basic-animal-picker');
+        picker.innerHTML = '';
+        pickIds.forEach(id => {
+          const a = getAnimal(id);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.dataset.aid = id;
+          btn.className = 'basic-animal-btn w-10 h-10 p-1 rounded-xl border-2 transition shrink-0';
+          btn.innerHTML = a.svg;
+          btn.title = a.name;
+          btn.addEventListener('click', () => {
+            Sound.tap();
+            this.animalId = id;
+            this.renderPicker();
+            this.render();
+          });
+          picker.appendChild(btn);
+        });
+        this.renderPicker();
+
+        document.getElementById('basic-speed-slider').addEventListener('input', e => {
+          this.speed = Number(e.target.value);
+          this.render();
+        });
+        document.getElementById('basic-time-slider').addEventListener('input', e => {
+          this.pause();
+          this.time = Number(e.target.value);
+          this.render();
+        });
+        document.getElementById('basic-play-btn').addEventListener('click', () => {
+          Sound.tap();
+          if (this.playing) this.pause();
+          else this.play();
+        });
+        document.getElementById('basic-step-btn').addEventListener('click', () => {
+          Sound.tap();
+          this.pause();
+          this.time = Math.min(10, Math.floor(this.time + 0.001) + 1);
+          this.render();
+        });
+        document.getElementById('basic-reset-btn').addEventListener('click', () => {
+          Sound.tap();
+          this.pause();
+          this.time = 0;
+          this.render();
+        });
+        this.render();
+      },
+
+      renderPicker() {
+        document.querySelectorAll('.basic-animal-btn').forEach(btn => {
+          const active = btn.dataset.aid === this.animalId;
+          btn.className = 'basic-animal-btn w-10 h-10 p-1 rounded-xl border-2 transition shrink-0 ' +
+            (active ? 'border-amber-500 bg-amber-100 scale-105' : 'border-slate-200 bg-slate-50 opacity-75');
+        });
+      },
+
+      play() {
+        if (this.time >= 10) this.time = 0;
+        this.playing = true;
+        this.lastTs = performance.now();
+        this.updatePlayBtn();
+        const loop = (ts) => {
+          if (!this.playing) return;
+          const dt = (ts - this.lastTs) / 1000;
+          this.lastTs = ts;
+          this.time = Math.min(10, this.time + dt * 1.25);
+          this.render();
+          if (this.time >= 10) {
+            this.pause();
+            Sound.correct();
+          } else {
+            this.rafId = requestAnimationFrame(loop);
+          }
+        };
+        this.rafId = requestAnimationFrame(loop);
+      },
+
+      pause() {
+        this.playing = false;
+        if (this.rafId) cancelAnimationFrame(this.rafId);
+        this.updatePlayBtn();
+        document.getElementById('basic-runner').classList.remove('animal-running');
+      },
+
+      updatePlayBtn() {
+        const btn = document.getElementById('basic-play-btn');
+        btn.innerHTML = this.playing
+          ? '<span>⏸</span><span>とめる</span>'
+          : '<span>▶</span><span><ruby>走<rt>はし</rt></ruby>らせる</span>';
+      },
+
+      render() {
+        const maxDist = this.speed * 10; // 10分ぶんをコース幅100%に
+        const dist = Math.round(this.speed * this.time);
+        const pct = Math.min(100, (this.time / 10) * 100);
+
+        document.getElementById('basic-disp-speed').textContent = this.speed;
+        document.getElementById('basic-disp-time').textContent = this.time.toFixed(1);
+        document.getElementById('basic-disp-dist').textContent = dist;
+        document.getElementById('basic-speed-val').textContent = `${this.speed} m/分`;
+        document.getElementById('basic-time-val').textContent = `${this.time.toFixed(1)} 分`;
+        document.getElementById('basic-time-slider').value = this.time.toFixed(1);
+
+        document.getElementById('basic-eq-speed').textContent = this.speed;
+        document.getElementById('basic-eq-time').textContent = this.time.toFixed(1);
+        document.getElementById('basic-eq-dist').textContent = dist;
+        document.getElementById('basic-track-max-label').textContent = `10分ゴール (${maxDist}m)`;
+
+        // 動物配置
+        const runner = document.getElementById('basic-runner');
+        runner.innerHTML = getAnimal(this.animalId).svg;
+        runner.style.left = `${Math.max(4, Math.min(96, pct))}%`;
+        runner.classList.toggle('animal-running', this.playing);
+
+        // 1分ごとの足跡ブロック描画
+        const bar = document.getElementById('basic-blocks-bar');
+        const fullMins = Math.floor(this.time);
+        const frac = this.time - fullMins;
+        let html = '';
+        for (let i = 0; i < fullMins; i++) {
+          const col = this.blockColors[i % this.blockColors.length];
+          html += `<div style="width:10%;background:${col}" class="h-full border-r border-white/80 flex items-center justify-center text-[10px] font-extrabold text-white drop-shadow-xs">${this.speed}</div>`;
+        }
+        if (frac > 0.01) {
+          const col = this.blockColors[fullMins % this.blockColors.length];
+          html += `<div style="width:${(frac * 10).toFixed(2)}%;background:${col};opacity:0.85" class="h-full border-r border-white"></div>`;
+        }
+        bar.innerHTML = html;
+
+        // 目盛り描画（0〜10分）
+        const ruler = document.getElementById('basic-ruler');
+        ruler.innerHTML = [0, 2, 4, 6, 8, 10].map(m => `<span>${m * this.speed}m</span>`).join('');
+      }
+    };
+
+    /* =========================================================================
+       7. シミュレーター②: たんいへんかん（時速⇔分速⇔秒速）
+    ========================================================================= */
+    const UnitSim = {
+      kmh: 36,
+      presets: [
+        { kmh: 3.6,  label: '3.6 km/時 (歩き)',    animal: 'turtle',   hint: '🐢 ゆっくり<ruby>歩<rt>ある</rt></ruby>くくらい（<ruby>秒速<rt>びょうそく</rt></ruby>1m）！' },
+        { kmh: 18,   label: '18 km/時 (リス)',     animal: 'squirrel', hint: '🐿️ リスや<ruby>自転車<rt>じてんしゃ</rt></ruby>くらいの<ruby>速<rt>はや</rt></ruby>さ！' },
+        { kmh: 36,   label: '36 km/時 (ペンギン)', animal: 'penguin',  hint: '🐧 ペンギンが<ruby>海<rt>うみ</rt></ruby>を<ruby>泳<rt>およ</rt></ruby>ぐ<ruby>速<rt>はや</rt></ruby>さ（<ruby>秒速<rt>びょうそく</rt></ruby>10m）！' },
+        { kmh: 54,   label: '54 km/時 (ウサギ)',   animal: 'rabbit',   hint: '🐇 ウサギやキリンが<ruby>走<rt>はし</rt></ruby>る<ruby>速<rt>はや</rt></ruby>さ！' },
+        { kmh: 72,   label: '72 km/時 (ウマ)',     animal: 'horse',    hint: '🐎 ウマが<ruby>全力<rt>ぜんりょく</rt></ruby>で<ruby>走<rt>はし</rt></ruby>る<ruby>速<rt>はや</rt></ruby>さ（<ruby>秒速<rt>びょうそく</rt></ruby>20m）！' },
+        { kmh: 108,  label: '108 km/時 (チーター)', animal: 'cheetah', hint: '🐆 チーターが<ruby>地上<rt>ちじょう</rt></ruby><ruby>最速<rt>さいそく</rt></ruby>ダッシュ（<ruby>秒速<rt>びょうそく</rt></ruby>30m）！' }
+      ],
+
+      init() {
+        const box = document.getElementById('unit-presets');
+        box.innerHTML = '';
+        this.presets.forEach(p => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'unit-preset-btn bg-sky-100 hover:bg-sky-200 text-sky-800 text-xs font-extrabold px-2.5 py-1.5 rounded-xl border border-sky-200 transition';
+          btn.textContent = p.label;
+          btn.addEventListener('click', () => {
+            Sound.tap();
+            this.kmh = p.kmh;
+            document.getElementById('unit-kmh-slider').value = p.kmh;
+            this.render();
+          });
+          box.appendChild(btn);
+        });
+
+        document.getElementById('unit-kmh-slider').addEventListener('input', e => {
+          this.kmh = Number(e.target.value);
+          this.render();
+        });
+        this.render();
+      },
+
+      render() {
+        const kmh = Number(this.kmh.toFixed(1));
+        const mh = Math.round(kmh * 1000);
+        const mmin = Number((mh / 60).toFixed(1));
+        const kmmin = Number((kmh / 60).toFixed(2));
+        const msec = Number((mmin / 60).toFixed(1));
+
+        document.getElementById('unit-kmh-val').textContent = kmh;
+        document.getElementById('u-kmh').textContent = kmh;
+        document.getElementById('u-mh').textContent = mh.toLocaleString();
+        document.getElementById('u-mmin').textContent = mmin;
+        document.getElementById('u-kmmin').textContent = kmmin;
+        document.getElementById('u-msec').textContent = msec;
+        document.getElementById('u-msec-text').textContent = msec;
+        document.getElementById('u-formula-kmh').textContent = kmh;
+        document.getElementById('u-formula-msec').textContent = msec;
+
+        // 近い動物のヒント
+        let nearest = this.presets[0];
+        this.presets.forEach(p => {
+          if (Math.abs(p.kmh - kmh) < Math.abs(nearest.kmh - kmh)) nearest = p;
+        });
+        document.getElementById('unit-animal-hint').innerHTML = nearest.hint;
+        document.getElementById('unit-sec-animal').innerHTML = getAnimal(nearest.animal).svg;
+
+        // 60等分SVG（時速→分速）
+        this.draw60Bar('unit-svg-hour', '#818CF8', '#F43F5E', `1分 = ${mmin}m`);
+        // 60等分SVG（分速→秒速）
+        this.draw60Bar('unit-svg-min', '#34D399', '#F59E0B', `1秒 = ${msec}m`);
+      },
+
+      draw60Bar(svgId, baseColor, hiColor, label) {
+        const svg = document.getElementById(svgId);
+        let rects = '';
+        const w = 600 / 60;
+        for (let i = 0; i < 60; i++) {
+          const fill = i === 0 ? hiColor : (i % 2 === 0 ? baseColor : baseColor + 'CC');
+          rects += `<rect x="${i * w}" y="6" width="${w - 0.8}" height="24" rx="1.5" fill="${fill}"/>`;
+        }
+        svg.innerHTML = `
+          ${rects}
+          <line x1="5" y1="32" x2="5" y2="42" stroke="${hiColor}" stroke-width="2.5"/>
+          <text x="14" y="42" fill="${hiColor}" font-size="11" font-weight="800">▲ 1マス（60こに分けた1つぶん）＝ ${label}</text>
+        `;
+      }
+    };
+
+    /* =========================================================================
+       8. シミュレーター③: であい・おいこし（2ひきでくらべる）
+    ========================================================================= */
+    const MeetSim = {
+      mode: 'meet', // 'meet' | 'chase'
+      va: 80,
+      vb: 40,
+      initDist: 600,
+      time: 0,
+      playing: false,
+      rafId: null,
+      lastTs: 0,
+
+      init() {
+        document.getElementById('mode-meet-btn').addEventListener('click', () => {
+          Sound.tap();
+          this.setMode('meet');
+        });
+        document.getElementById('mode-chase-btn').addEventListener('click', () => {
+          Sound.tap();
+          this.setMode('chase');
+        });
+
+        document.getElementById('meet-va-slider').addEventListener('input', e => {
+          this.va = Number(e.target.value);
+          this.ensureValidChase();
+          this.render();
+        });
+        document.getElementById('meet-vb-slider').addEventListener('input', e => {
+          this.vb = Number(e.target.value);
+          this.ensureValidChase();
+          this.render();
+        });
+        document.getElementById('meet-dist-slider').addEventListener('input', e => {
+          this.initDist = Number(e.target.value);
+          this.render();
+        });
+        document.getElementById('meet-time-slider').addEventListener('input', e => {
+          this.pause();
+          this.time = Number(e.target.value);
+          this.render();
+        });
+        document.getElementById('meet-play-btn').addEventListener('click', () => {
+          Sound.tap();
+          if (this.playing) this.pause();
+          else this.play();
+        });
+        document.getElementById('meet-step-btn').addEventListener('click', () => {
+          Sound.tap();
+          this.pause();
+          const targetT = this.getExactTime();
+          this.time = Math.min(targetT, Math.floor(this.time + 0.001) + 1);
+          this.render();
+        });
+        document.getElementById('meet-reset-btn').addEventListener('click', () => {
+          Sound.tap();
+          this.pause();
+          this.time = 0;
+          this.render();
+        });
+        this.setMode('meet');
+      },
+
+      ensureValidChase() {
+        if (this.mode === 'chase' && this.va <= this.vb) {
+          this.va = this.vb + 20;
+          document.getElementById('meet-va-slider').value = this.va;
+        }
+      },
+
+      setMode(m) {
+        this.pause();
+        this.mode = m;
+        this.time = 0;
+        if (m === 'meet') {
+          this.va = 80; this.vb = 40; this.initDist = 600;
+        } else {
+          this.va = 100; this.vb = 40; this.initDist = 300;
+        }
+        document.getElementById('meet-va-slider').value = this.va;
+        document.getElementById('meet-vb-slider').value = this.vb;
+        document.getElementById('meet-dist-slider').value = this.initDist;
+
+        const mBtn = document.getElementById('mode-meet-btn');
+        const cBtn = document.getElementById('mode-chase-btn');
+        mBtn.className = 'px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold transition ' +
+          (m === 'meet' ? 'bg-white text-rose-600 shadow-sm' : 'text-rose-700/70');
+        cBtn.className = 'px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold transition ' +
+          (m === 'chase' ? 'bg-white text-rose-600 shadow-sm' : 'text-rose-700/70');
+        this.render();
+      },
+
+      getExactTime() {
+        if (this.mode === 'meet') return this.initDist / (this.va + this.vb);
+        const diff = Math.max(10, this.va - this.vb);
+        return this.initDist / diff;
+      },
+
+      play() {
+        const target = this.getExactTime();
+        if (this.time >= target - 0.02) this.time = 0;
+        this.playing = true;
+        this.lastTs = performance.now();
+        this.updatePlayBtn();
+        const loop = (ts) => {
+          if (!this.playing) return;
+          const dt = (ts - this.lastTs) / 1000;
+          this.lastTs = ts;
+          this.time = Math.min(target, this.time + dt * 1.15);
+          this.render();
+          if (this.time >= target - 0.001) {
+            this.time = target;
+            this.render();
+            this.pause();
+            Sound.correct();
+          } else {
+            this.rafId = requestAnimationFrame(loop);
+          }
+        };
+        this.rafId = requestAnimationFrame(loop);
+      },
+
+      pause() {
+        this.playing = false;
+        if (this.rafId) cancelAnimationFrame(this.rafId);
+        this.updatePlayBtn();
+        document.getElementById('meet-animal-a').classList.remove('animal-running');
+        document.getElementById('meet-animal-b').classList.remove('animal-running');
+      },
+
+      updatePlayBtn() {
+        const btn = document.getElementById('meet-play-btn');
+        btn.innerHTML = this.playing ? '<span>⏸</span><span>とめる</span>' : '<span>▶</span><span>スタート</span>';
+      },
+
+      render() {
+        const exactT = this.getExactTime();
+        const slider = document.getElementById('meet-time-slider');
+        slider.max = Math.max(1, exactT).toFixed(2);
+        if (this.time > exactT) this.time = exactT;
+        slider.value = this.time.toFixed(2);
+
+        document.getElementById('meet-va-val').textContent = `${this.va} m/分`;
+        document.getElementById('meet-vb-val').textContent = `${this.vb} m/分`;
+        document.getElementById('meet-dist-val').textContent = `${this.initDist} m`;
+        document.getElementById('meet-time-val').textContent = `${this.time.toFixed(1)} 分`;
+        document.getElementById('meet-status-pill').innerHTML = `<ruby>時間<rt>じかん</rt></ruby>：${this.time.toFixed(1)} <ruby>分<rt>ふん</rt></ruby>`;
+
+        const elA = document.getElementById('meet-animal-a');
+        const elB = document.getElementById('meet-animal-b');
+        elA.innerHTML = getAnimal('rabbit').svg;
+        elB.innerHTML = getAnimal('turtle').svg;
+        elA.classList.toggle('animal-running', this.playing);
+        elB.classList.toggle('animal-running', this.playing);
+
+        const gapLine = document.getElementById('meet-gap-line');
+        const gapLabel = document.getElementById('meet-gap-label');
+        const bar = document.getElementById('meet-bar-container');
+        const banner = document.getElementById('meet-exact-banner');
+        const reached = Math.abs(this.time - exactT) < 0.03;
+
+        if (this.mode === 'meet') {
+          const distA = this.va * this.time;
+          const distB = this.vb * this.time;
+          const rem = Math.max(0, Math.round(this.initDist - distA - distB));
+          const posA = (distA / this.initDist) * 100;
+          const posB = 100 - (distB / this.initDist) * 100;
+
+          elA.style.left = `${Math.max(4, Math.min(96, posA))}%`;
+          elB.style.left = `${Math.max(4, Math.min(96, posB))}%`;
+          elB.style.transform = 'translateX(-50%) scaleX(-1)'; // 向かい合う
+
+          gapLine.style.left = `${posA}%`;
+          gapLine.style.width = `${Math.max(0, posB - posA)}%`;
+          gapLine.classList.toggle('hidden', rem <= 0);
+          gapLabel.textContent = `のこり ${rem} m`;
+
+          bar.innerHTML = `
+            <div style="width:${posA}%" class="absolute left-0 top-0 bottom-0 bg-sky-400 flex items-center justify-center text-[10px] font-extrabold text-white overflow-hidden">${Math.round(distA)}m</div>
+            <div style="width:${100 - posB}%" class="absolute right-0 top-0 bottom-0 bg-rose-400 flex items-center justify-center text-[10px] font-extrabold text-white overflow-hidden">${Math.round(distB)}m</div>
+          `;
+
+          document.getElementById('meet-rate-title').innerHTML = '1<ruby>分<rt>ふん</rt></ruby>ごとに<ruby>縮<rt>ちぢ</rt></ruby>まる<ruby>距離<rt>きょり</rt></ruby>（<ruby>速<rt>はや</rt></ruby>さの<ruby>和<rt>わ</rt></ruby>）';
+          document.getElementById('meet-rate-val').innerHTML = `${this.va} ＋ ${this.vb} ＝ ${this.va + this.vb} m/<ruby>分<rt>ふん</rt></ruby>`;
+          document.getElementById('meet-formula-title').innerHTML = '<ruby>出会<rt>であ</rt></ruby>うまでの<ruby>計算式<rt>けいさんしき</rt></ruby>';
+          document.getElementById('meet-formula-val').innerHTML = `${this.initDist} ÷ (${this.va} ＋ ${this.vb}) ＝ ${Number(exactT.toFixed(1))} <ruby>分後<rt>ふんご</rt></ruby>`;
+
+          banner.innerHTML = `🎉 ぴったり<ruby>出会<rt>であ</rt></ruby>えた！（${Number(exactT.toFixed(1))}<ruby>分後<rt>ふんご</rt></ruby>）`;
+          banner.classList.toggle('hidden', !reached);
+        } else {
+          // おいこしモード
+          const totalCourse = this.va * exactT; // 追いつく地点を100%
+          const posA = (this.va * this.time / totalCourse) * 100;
+          const posB = ((this.initDist + this.vb * this.time) / totalCourse) * 100;
+          const rem = Math.max(0, Math.round(this.initDist - (this.va - this.vb) * this.time));
+
+          elA.style.left = `${Math.max(4, Math.min(96, posA))}%`;
+          elB.style.left = `${Math.max(4, Math.min(96, posB))}%`;
+          elB.style.transform = 'translateX(-50%) scaleX(1)'; // 同じ向き
+
+          gapLine.style.left = `${posA}%`;
+          gapLine.style.width = `${Math.max(0, posB - posA)}%`;
+          gapLine.classList.toggle('hidden', rem <= 0);
+          gapLabel.textContent = `いまの差 ${rem} m`;
+
+          bar.innerHTML = `
+            <div style="width:${posA}%" class="absolute left-0 top-0 bottom-0 bg-sky-400/90 flex items-center justify-center text-[10px] font-extrabold text-white overflow-hidden">ウサギ ${Math.round(this.va * this.time)}m</div>
+            <div style="left:${posA}%;width:${Math.max(0, posB - posA)}%" class="absolute top-0 bottom-0 bg-amber-300/70 flex items-center justify-center text-[10px] font-extrabold text-amber-900 overflow-hidden">差 ${rem}m</div>
+          `;
+
+          document.getElementById('meet-rate-title').innerHTML = '1<ruby>分<rt>ふん</rt></ruby>ごとに<ruby>縮<rt>ちぢ</rt></ruby>まる<ruby>距離<rt>きょり</rt></ruby>（<ruby>速<rt>はや</rt></ruby>さの<ruby>差<rt>さ</rt></ruby>）';
+          document.getElementById('meet-rate-val').innerHTML = `${this.va} − ${this.vb} ＝ ${this.va - this.vb} m/<ruby>分<rt>ふん</rt></ruby>`;
+          document.getElementById('meet-formula-title').innerHTML = '<ruby>追<rt>お</rt></ruby>いつくまでの<ruby>計算式<rt>けいさんしき</rt></ruby>';
+          document.getElementById('meet-formula-val').innerHTML = `${this.initDist} ÷ (${this.va} − ${this.vb}) ＝ ${Number(exactT.toFixed(1))} <ruby>分後<rt>ふんご</rt></ruby>`;
+
+          banner.innerHTML = `🎉 ぴったり<ruby>追<rt>お</rt></ruby>いついた！（${Number(exactT.toFixed(1))}<ruby>分後<rt>ふんご</rt></ruby>）`;
+          banner.classList.toggle('hidden', !reached);
+        }
+      }
+    };
+
+    /* =========================================================================
+       9. 計算ドリル（1回10問・タイム計測・自己ベスト更新で紙吹雪）
+    ========================================================================= */
+    const DRILL_CATS = [
+      { id: 'dist',  title: '① きょりをもとめる', sub: '<ruby>速<rt>はや</rt></ruby>さ × <ruby>時間<rt>じかん</rt></ruby>', color: 'from-sky-400 to-blue-500' },
+      { id: 'speed', title: '② はやさをもとめる', sub: '<ruby>距離<rt>きょり</rt></ruby> ÷ <ruby>時間<rt>じかん</rt></ruby>', color: 'from-emerald-400 to-teal-500' },
+      { id: 'time',  title: '③ じかんをもとめる', sub: '<ruby>距離<rt>きょり</rt></ruby> ÷ <ruby>速<rt>はや</rt></ruby>さ', color: 'from-amber-400 to-orange-500' },
+      { id: 'unit',  title: '④ たんいへんかん',   sub: 'km⇔m / <ruby>時速<rt>じそく</rt></ruby>⇔<ruby>分速<rt>ふんそく</rt></ruby>⇔<ruby>秒速<rt>びょうそく</rt></ruby>', color: 'from-purple-400 to-indigo-500' },
+      { id: 'mix',   title: '⑤ ミックスちょうせん', sub: 'ぜんぶの<ruby>範囲<rt>はんい</rt></ruby>からランダム！', color: 'from-rose-400 to-pink-500' }
+    ];
+
+    function randPick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
+    function generateDrillQuestion(catId) {
+      const actualCat = catId === 'mix' ? randPick(['dist', 'speed', 'time', 'unit']) : catId;
+
+      if (actualCat === 'dist') {
+        const useHour = Math.random() < 0.45;
+        if (useHour) {
+          const v = randPick([20, 30, 40, 50, 60, 70, 80, 90]);
+          const t = randPick([2, 3, 4, 5, 6]);
+          return {
+            badge: 'きょりをもとめる',
+            text: `<ruby>時速<rt>じそく</rt></ruby> ${v} km で ${t} <ruby>時間<rt>じかん</rt></ruby><ruby>進<rt>すす</rt></ruby>むと、なん km？`,
+            prefix: '', unit: 'km', answer: v * t
+          };
+        } else {
+          const v = randPick([30, 40, 50, 60, 70, 80, 90, 120]);
+          const t = randPick([3, 4, 5, 6, 7, 8, 9]);
+          return {
+            badge: 'きょりをもとめる',
+            text: `<ruby>分速<rt>ふんそく</rt></ruby> ${v} m で ${t} <ruby>分間<rt>ふんかん</rt></ruby><ruby>進<rt>すす</rt></ruby>むと、なん m？`,
+            prefix: '', unit: 'm', answer: v * t
+          };
+        }
+      }
+
+      if (actualCat === 'speed') {
+        const useHour = Math.random() < 0.45;
+        if (useHour) {
+          const v = randPick([20, 30, 40, 50, 60, 80]);
+          const t = randPick([2, 3, 4, 5]);
+          return {
+            badge: 'はやさをもとめる',
+            text: `${v * t} km を ${t} <ruby>時間<rt>じかん</rt></ruby>で<ruby>進<rt>すす</rt></ruby>むと、<ruby>時速<rt>じそく</rt></ruby>なん km？`,
+            prefix: '<ruby>時速<rt>じそく</rt></ruby>', unit: 'km', answer: v
+          };
+        } else {
+          const v = randPick([40, 50, 60, 70, 80, 90, 100]);
+          const t = randPick([2, 3, 4, 5, 6]);
+          return {
+            badge: 'はやさをもとめる',
+            text: `${v * t} m を ${t} <ruby>分間<rt>ふんかん</rt></ruby>で<ruby>進<rt>すす</rt></ruby>むと、<ruby>分速<rt>ふんそく</rt></ruby>なん m？`,
+            prefix: '<ruby>分速<rt>ふんそく</rt></ruby>', unit: 'm', answer: v
+          };
+        }
+      }
+
+      if (actualCat === 'time') {
+        const useHour = Math.random() < 0.45;
+        if (useHour) {
+          const v = randPick([20, 30, 40, 50, 60]);
+          const t = randPick([2, 3, 4, 5, 6]);
+          return {
+            badge: 'じかんをもとめる',
+            text: `${v * t} km を <ruby>時速<rt>じそく</rt></ruby> ${v} km で<ruby>進<rt>すす</rt></ruby>むと、なん<ruby>時間<rt>じかん</rt></ruby>？`,
+            prefix: '', unit: '<ruby>時間<rt>じかん</rt></ruby>', answer: t
+          };
+        } else {
+          const v = randPick([40, 50, 60, 70, 80, 90]);
+          const t = randPick([3, 4, 5, 6, 7, 8]);
+          return {
+            badge: 'じかんをもとめる',
+            text: `${v * t} m を <ruby>分速<rt>ふんそく</rt></ruby> ${v} m で<ruby>進<rt>すす</rt></ruby>むと、なん<ruby>分<rt>ふん</rt></ruby>？`,
+            prefix: '', unit: '<ruby>分<rt>ふん</rt></ruby>', answer: t
+          };
+        }
+      }
+
+      // 単位変換
+      const pattern = Math.floor(Math.random() * 5);
+      if (pattern === 0) {
+        const km = randPick([1.5, 2, 2.5, 3, 4.5, 6]);
+        return {
+          badge: 'たんいへんかん',
+          text: `${km} km は、なん m？`,
+          prefix: '', unit: 'm', answer: Math.round(km * 1000)
+        };
+      } else if (pattern === 1) {
+        const km = randPick([1.2, 2, 3.5, 4, 5.5]);
+        return {
+          badge: 'たんいへんかん',
+          text: `${Math.round(km * 1000)} m は、なん km？`,
+          prefix: '', unit: 'km', answer: km
+        };
+      } else if (pattern === 2) {
+        const kmh = randPick([6, 12, 18, 24, 30, 36, 48, 60]);
+        return {
+          badge: 'たんいへんかん',
+          text: `<ruby>時速<rt>じそく</rt></ruby> ${kmh} km は、<ruby>分速<rt>ふんそく</rt></ruby>なん m？`,
+          prefix: '<ruby>分速<rt>ふんそく</rt></ruby>', unit: 'm', answer: Math.round((kmh * 1000) / 60)
+        };
+      } else if (pattern === 3) {
+        const msec = randPick([2, 3, 4, 5, 8, 10, 15, 20]);
+        return {
+          badge: 'たんいへんかん',
+          text: `<ruby>秒速<rt>びょうそく</rt></ruby> ${msec} m は、<ruby>分速<rt>ふんそく</rt></ruby>なん m？`,
+          prefix: '<ruby>分速<rt>ふんそく</rt></ruby>', unit: 'm', answer: msec * 60
+        };
+      } else {
+        const msec = randPick([3, 4, 5, 6, 8, 10, 12, 15]);
+        return {
+          badge: 'たんいへんかん',
+          text: `<ruby>分速<rt>ふんそく</rt></ruby> ${msec * 60} m は、<ruby>秒速<rt>びょうそく</rt></ruby>なん m？`,
+          prefix: '<ruby>秒速<rt>びょうそく</rt></ruby>', unit: 'm', answer: msec
+        };
+      }
+    }
+
+    const Drill = {
+      catId: 'dist',
+      questions: [],
+      idx: 0,
+      score: 0,
+      input: '',
+      startTime: 0,
+      timerId: null,
+      locked: false,
+      boostRate: false,
+
+      init() {
+        buildKeypad('drill-keypad', k => this.handleKey(k));
+        document.getElementById('drill-quit-btn').addEventListener('click', () => {
+          Sound.tap();
+          this.stopTimer();
+          this.showScreen('menu');
+        });
+        document.getElementById('drill-back-btn').addEventListener('click', () => {
+          Sound.tap();
+          this.showScreen('menu');
+        });
+        document.getElementById('drill-gacha-btn').addEventListener('click', () => {
+          Sound.tap();
+          openGacha(this.boostRate);
+          document.getElementById('drill-gacha-btn').classList.add('hidden');
+        });
+      },
+
+      showScreen(name) {
+        ['menu', 'play', 'result'].forEach(s => {
+          document.getElementById(`drill-${s}`).classList.toggle('hidden', s !== name);
+        });
+        if (name === 'menu') renderDrillMenu();
+      },
+
+      start(catId) {
+        this.catId = catId;
+        this.questions = Array.from({ length: 10 }, () => generateDrillQuestion(catId));
+        this.idx = 0;
+        this.score = 0;
+        this.input = '';
+        this.locked = false;
+        this.startTime = performance.now();
+        this.showScreen('play');
+        this.renderQuestion();
+        this.stopTimer();
+        this.timerId = setInterval(() => {
+          const sec = (performance.now() - this.startTime) / 1000;
+          document.getElementById('drill-timer').textContent = sec.toFixed(1);
+        }, 100);
+      },
+
+      stopTimer() {
+        if (this.timerId) clearInterval(this.timerId);
+        this.timerId = null;
+      },
+
+      renderQuestion() {
+        const q = this.questions[this.idx];
+        document.getElementById('drill-q-num').textContent = this.idx + 1;
+        document.getElementById('drill-progress').style.width = `${((this.idx + 1) / 10) * 100}%`;
+        document.getElementById('drill-cat-badge').textContent = q.badge;
+        document.getElementById('drill-q-text').innerHTML = q.text;
+        document.getElementById('drill-answer-prefix').innerHTML = q.prefix;
+        document.getElementById('drill-answer-unit').innerHTML = q.unit;
+        document.getElementById('drill-feedback').innerHTML = '';
+        this.input = '';
+        this.renderInput();
+      },
+
+      renderInput() {
+        const el = document.getElementById('drill-input-display');
+        el.innerHTML = this.input === '' ? '<span class="text-slate-300">?</span>' : this.input;
+      },
+
+      handleKey(k) {
+        if (this.locked) return;
+        if (k === 'DEL') {
+          this.input = this.input.slice(0, -1);
+          this.renderInput();
+        } else if (k === 'CLR') {
+          this.input = '';
+          this.renderInput();
+        } else if (k === 'OK') {
+          this.submit();
+        } else {
+          if (k === '.' && this.input.includes('.')) return;
+          if (this.input.length >= 7) return;
+          this.input += k;
+          this.renderInput();
+        }
+      },
+
+      submit() {
+        if (this.input === '' || this.input === '.') return;
+        const val = Number(this.input);
+        const q = this.questions[this.idx];
+        const ok = Math.abs(val - q.answer) < 0.001;
+        this.locked = true;
+        const fb = document.getElementById('drill-feedback');
+        if (ok) {
+          this.score++;
+          Sound.correct();
+          fb.innerHTML = '<span class="text-emerald-600">⭕ せいかい！すごい！</span>';
+        } else {
+          Sound.wrong();
+          fb.innerHTML = `<span class="text-rose-600">❌ おしい！ <ruby>正解<rt>せいかい</rt></ruby>は ${q.answer} だよ</span>`;
+        }
+        setTimeout(() => {
+          this.idx++;
+          this.locked = false;
+          if (this.idx >= 10) this.finish();
+          else this.renderQuestion();
+        }, ok ? 550 : 1200);
+      },
+
+      finish() {
+        this.stopTimer();
+        const elapsed = Number(((performance.now() - this.startTime) / 1000).toFixed(1));
+        const prevBest = Store.data.bestTimes[this.catId];
+        const isPerfect = this.score === 10;
+        const isNewBest = isPerfect && (!prevBest || elapsed < prevBest);
+
+        if (isNewBest) Store.data.bestTimes[this.catId] = elapsed;
+        Store.data.totalClears++;
+        Store.save();
+
+        this.boostRate = isPerfect || isNewBest;
+        document.getElementById('drill-res-score').textContent = this.score;
+        document.getElementById('drill-res-time').textContent = elapsed.toFixed(1);
+        document.getElementById('drill-best-banner').classList.toggle('hidden', !isNewBest);
+        document.getElementById('drill-gacha-btn').classList.remove('hidden');
+
+        const note = document.getElementById('drill-bonus-note');
+        if (isNewBest) {
+          note.innerHTML = '✨ <ruby>自己<rt>じこ</rt></ruby>ベスト<ruby>更新<rt>こうしん</rt></ruby>ボーナス！レアどうぶつが<ruby>出<rt>で</rt></ruby>やすいよ！';
+          Sound.fanfare();
+          launchConfetti(3200);
+        } else if (isPerfect) {
+          note.innerHTML = '✨ ノーミス<ruby>全問正解<rt>ぜんもんせいかい</rt></ruby>！レアどうぶつが<ruby>出<rt>で</rt></ruby>やすいよ！';
+          Sound.fanfare();
+          launchConfetti(2200);
+        } else {
+          note.innerHTML = 'よくがんばったね！どうぶつをよんでみよう！';
+          Sound.correct();
+        }
+        this.showScreen('result');
+      }
+    };
+
+    function renderDrillMenu() {
+      const box = document.getElementById('drill-cat-list');
+      box.innerHTML = '';
+      DRILL_CATS.forEach(cat => {
+        const best = Store.data.bestTimes[cat.id];
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `bg-gradient-to-r ${cat.color} text-white rounded-2xl p-3.5 text-left shadow-md hover:brightness-105 active:scale-[0.98] transition flex items-center justify-between gap-2`;
+        btn.innerHTML = `
+          <div>
+            <div class="font-extrabold text-sm sm:text-base">${cat.title}</div>
+            <div class="text-xs text-white/90 font-bold mt-0.5">${cat.sub}</div>
+          </div>
+          <div class="text-right shrink-0 bg-white/20 px-2.5 py-1 rounded-xl text-xs font-extrabold">
+            ${best ? `🏆 ${best.toFixed(1)}<ruby>秒<rt>びょう</rt></ruby>` : '未クリア'}
+          </div>
+        `;
+        btn.addEventListener('click', () => {
+          Sound.tap();
+          Drill.start(cat.id);
+        });
+        box.appendChild(btn);
+      });
+    }
+
+    /* =========================================================================
+       10. 文章問題（1回5問・動物SVG線分図ミニアニメーション解説付き）
+    ========================================================================= */
+    const WORD_CATS = [
+      { id: 'w_basic', title: '① きほんの<ruby>文章題<rt>ぶんしょうだい</rt></ruby>', sub: 'きょり・はやさ・じかんを<ruby>見分<rt>みわ</rt></ruby>けよう', color: 'from-emerald-400 to-teal-500' },
+      { id: 'w_unit',  title: '② たんいをそろえる<ruby>文章題<rt>ぶんしょうだい</rt></ruby>', sub: '<ruby>時速<rt>じそく</rt></ruby>と<ruby>分<rt>ふん</rt></ruby>、kmとmがまざる<ruby>問題<rt>もんだい</rt></ruby>', color: 'from-sky-400 to-indigo-500' },
+      { id: 'w_meet',  title: '③ であい<ruby>算<rt>ざん</rt></ruby>', sub: '<ruby>向<rt>む</rt></ruby>かい<ruby>合<rt>あ</rt></ruby>って<ruby>進<rt>すす</rt></ruby>む2ひきの<ruby>問題<rt>もんだい</rt></ruby>', color: 'from-rose-400 to-pink-500' },
+      { id: 'w_chase', title: '④ おいこし<ruby>算<rt>ざん</rt></ruby>', sub: '<ruby>後<rt>あと</rt></ruby>から<ruby>追<rt>お</rt></ruby>いかけて<ruby>追<rt>お</rt></ruby>いつく<ruby>問題<rt>もんだい</rt></ruby>', color: 'from-amber-400 to-orange-500' }
+    ];
+
+    function generateWordQuestion(catId) {
+      const a1 = randPick(ANIMALS);
+      let a2 = randPick(ANIMALS);
+      while (a2.id === a1.id) a2 = randPick(ANIMALS);
+
+      if (catId === 'w_basic') {
+        const type = Math.floor(Math.random() * 3);
+        const v = randPick([40, 50, 60, 70, 80, 90]);
+        const t = randPick([3, 4, 5, 6, 7, 8]);
+        const d = v * t;
+        if (type === 0) {
+          return {
+            type: 'basic', animals: [a1],
+            text: `${a1.name}が <ruby>分速<rt>ふんそく</rt></ruby> ${v} m で ${t} <ruby>分間<rt>ふんかん</rt></ruby><ruby>走<rt>はし</rt></ruby>りました。ぜんぶでなん m <ruby>進<rt>すす</rt></ruby>みましたか？`,
+            unit: 'm', answer: d,
+            formula: `${v} × ${t} ＝ ${d} m`,
+            explain: `1<ruby>分<rt>ふん</rt></ruby>に ${v} m ずつ ${t} <ruby>分<rt>ふん</rt></ruby><ruby>進<rt>すす</rt></ruby>むので、かけ<ruby>算<rt>ざん</rt></ruby>でもとめられるよ！`,
+            diag: { mode: 'basic', a1, dist: d, labelTop: `分速${v}m × ${t}分` }
+          };
+        } else if (type === 1) {
+          return {
+            type: 'basic', animals: [a1],
+            text: `${a1.name}が ${d} m の<ruby>道<rt>みち</rt></ruby>を ${t} <ruby>分間<rt>ふんかん</rt></ruby>で<ruby>走<rt>はし</rt></ruby>りました。${a1.name}の<ruby>分速<rt>ふんそく</rt></ruby>はなん m ですか？`,
+            unit: 'm', answer: v,
+            formula: `${d} ÷ ${t} ＝ ${v} m/<ruby>分<rt>ふん</rt></ruby>`,
+            explain: `ぜんぶの ${d} m を ${t} <ruby>等分<rt>とうぶん</rt></ruby>すると、1<ruby>分<rt>ふん</rt></ruby>ぶんの<ruby>速<rt>はや</rt></ruby>さがわかるよ！`,
+            diag: { mode: 'basic', a1, dist: d, labelTop: `${d}m ÷ ${t}分 ＝ 分速${v}m` }
+          };
+        } else {
+          return {
+            type: 'basic', animals: [a1],
+            text: `${a1.name}が ${d} m <ruby>離<rt>はな</rt></ruby>れた<ruby>公園<rt>こうえん</rt></ruby>へ、<ruby>分速<rt>ふんそく</rt></ruby> ${v} m で<ruby>向<rt>む</rt></ruby>かいます。なん<ruby>分<rt>ふん</rt></ruby>で<ruby>着<rt>つ</rt></ruby>きますか？`,
+            unit: '<ruby>分<rt>ふん</rt></ruby>', answer: t,
+            formula: `${d} ÷ ${v} ＝ ${t} <ruby>分<rt>ふん</rt></ruby>`,
+            explain: `${d} m の<ruby>中<rt>なか</rt></ruby>に、1<ruby>分<rt>ふん</rt></ruby>ぶんの ${v} m がいくつ<ruby>入<rt>はい</rt></ruby>るかをわり<ruby>算<rt>ざん</rt></ruby>するよ！`,
+            diag: { mode: 'basic', a1, dist: d, labelTop: `${d}m ÷ 分速${v}m ＝ ${t}分` }
+          };
+        }
+      }
+
+      if (catId === 'w_unit') {
+        const sub = Math.floor(Math.random() * 2);
+        if (sub === 0) {
+          // km と 分速m
+          const v = randPick([50, 60, 80, 100, 120]);
+          const km = randPick([1.2, 2.4, 3.6]);
+          const m = Math.round(km * 1000);
+          const t = m / v;
+          if (Number.isInteger(t)) {
+            return {
+              type: 'basic', animals: [a1],
+              text: `${a1.name}が ${km} km の<ruby>道<rt>みち</rt></ruby>を <ruby>分速<rt>ふんそく</rt></ruby> ${v} m で<ruby>進<rt>すす</rt></ruby>みます。なん<ruby>分<rt>ふん</rt></ruby>かかりますか？`,
+              unit: '<ruby>分<rt>ふん</rt></ruby>', answer: t,
+              formula: `${km} km ＝ ${m} m → ${m} ÷ ${v} ＝ ${t} <ruby>分<rt>ふん</rt></ruby>`,
+              explain: `まず ${km} km を 1000<ruby>倍<rt>ばい</rt></ruby>して ${m} m に<ruby>単位<rt>たんい</rt></ruby>をそろえてから、<ruby>分速<rt>ふんそく</rt></ruby> ${v} m でわるよ！`,
+              diag: { mode: 'basic', a1, dist: m, labelTop: `${km}km (= ${m}m) ÷ 分速${v}m` }
+            };
+          }
+        }
+        // 時速と「分」（30分・20分・15分など）
+        const minChoices = [
+          { min: 30, div: 2, frac: '1/2' },
+          { min: 20, div: 3, frac: '1/3' },
+          { min: 15, div: 4, frac: '1/4' }
+        ];
+        const mc = randPick(minChoices);
+        const ans = randPick([4, 6, 8, 10, 12, 15]);
+        const kmh = ans * mc.div;
+        return {
+          type: 'basic', animals: [a1],
+          text: `${a1.name}が <ruby>時速<rt>じそく</rt></ruby> ${kmh} km で ${mc.min} <ruby>分間<rt>ふんかん</rt></ruby><ruby>走<rt>はし</rt></ruby>りました。なん km <ruby>進<rt>すす</rt></ruby>みましたか？`,
+          unit: 'km', answer: ans,
+          formula: `${mc.min}<ruby>分<rt>ふん</rt></ruby> ＝ 1<ruby>時間<rt>じかん</rt></ruby>の ${mc.frac} → ${kmh} ÷ ${mc.div} ＝ ${ans} km`,
+          explain: `60<ruby>分<rt>ふん</rt></ruby>で ${kmh} km <ruby>進<rt>すす</rt></ruby>むので、${mc.min}<ruby>分<rt>ふん</rt></ruby>はその ${mc.frac}（÷${mc.div}）になるよ！`,
+          diag: { mode: 'basic', a1, dist: ans, labelTop: `時速${kmh}km × ${mc.min}分 (${mc.frac}時間)` }
+        };
+      }
+
+      if (catId === 'w_meet') {
+        const va = randPick([40, 50, 60, 70, 80]);
+        const vb = randPick([30, 40, 50, 60]);
+        const t = randPick([3, 4, 5, 6, 8]);
+        const d = (va + vb) * t;
+        return {
+          type: 'meet', animals: [a1, a2],
+          text: `${d} m <ruby>離<rt>はな</rt></ruby>れたところから、${a1.name}（<ruby>分速<rt>ふんそく</rt></ruby>${va}m）と ${a2.name}（<ruby>分速<rt>ふんそく</rt></ruby>${vb}m）が<ruby>向<rt>む</rt></ruby>かい<ruby>合<rt>あ</rt></ruby>って<ruby>同時<rt>どうじ</rt></ruby>にスタートしました。なん<ruby>分後<rt>ふんご</rt></ruby>に<ruby>出会<rt>であ</rt></ruby>いますか？`,
+          unit: '<ruby>分後<rt>ふんご</rt></ruby>', answer: t,
+          formula: `${d} ÷ (${va} ＋ ${vb}) ＝ ${t} <ruby>分後<rt>ふんご</rt></ruby>`,
+          explain: `1<ruby>分<rt>ふん</rt></ruby>ごとに2ひきあわせて ${va}＋${vb}＝${va + vb} m ずつ<ruby>近<rt>ちか</rt></ruby>づくよ！だから ${d} ÷ ${va + vb} ＝ ${t} <ruby>分後<rt>ふんご</rt></ruby>！`,
+          diag: { mode: 'meet', a1, a2, va, vb, dist: d, t }
+        };
+      }
+
+      // おいこし算
+      const vb = randPick([30, 40, 50, 60]);
+      const diff = randPick([20, 30, 40, 50]);
+      const va = vb + diff;
+      const t = randPick([3, 4, 5, 6, 7]);
+      const initGap = diff * t;
+      return {
+        type: 'chase', animals: [a1, a2],
+        text: `${initGap} m <ruby>先<rt>さき</rt></ruby>にいる ${a2.name}（<ruby>分速<rt>ふんそく</rt></ruby>${vb}m）を、${a1.name}（<ruby>分速<rt>ふんそく</rt></ruby>${va}m）が<ruby>追<rt>お</rt></ruby>いかけます。なん<ruby>分後<rt>ふんご</rt></ruby>に<ruby>追<rt>お</rt></ruby>いつきますか？`,
+        unit: '<ruby>分後<rt>ふんご</rt></ruby>', answer: t,
+        formula: `${initGap} ÷ (${va} − ${vb}) ＝ ${t} <ruby>分後<rt>ふんご</rt></ruby>`,
+        explain: `1<ruby>分<rt>ふん</rt></ruby>ごとに ${va}−${vb}＝${diff} m ずつ<ruby>差<rt>さ</rt></ruby>が<ruby>縮<rt>ちぢ</rt></ruby>まるよ！はじめの<ruby>差<rt>さ</rt></ruby> ${initGap} m を ${diff} でわると ${t} <ruby>分後<rt>ふんご</rt></ruby>！`,
+        diag: { mode: 'chase', a1, a2, va, vb, initGap, t }
+      };
+    }
+
+    const WordQuiz = {
+      catId: 'w_basic',
+      questions: [],
+      idx: 0,
+      score: 0,
+      input: '',
+
+      init() {
+        buildKeypad('word-keypad', k => this.handleKey(k));
+        document.getElementById('word-quit-btn').addEventListener('click', () => {
+          Sound.tap();
+          this.showScreen('menu');
+        });
+        document.getElementById('word-back-btn').addEventListener('click', () => {
+          Sound.tap();
+          this.showScreen('menu');
+        });
+        document.getElementById('word-gacha-btn').addEventListener('click', () => {
+          Sound.tap();
+          openGacha(this.score === 5);
+          document.getElementById('word-gacha-btn').classList.add('hidden');
+        });
+        document.getElementById('we-next-btn').addEventListener('click', () => {
+          Sound.tap();
+          document.getElementById('word-explain-modal').classList.add('hidden');
+          this.idx++;
+          if (this.idx >= 5) this.finish();
+          else this.renderQuestion();
+        });
+        document.getElementById('we-replay-btn').addEventListener('click', () => {
+          Sound.tap();
+          this.animateDiagram(this.questions[this.idx].diag);
+        });
+      },
+
+      showScreen(name) {
+        ['menu', 'play', 'result'].forEach(s => {
+          document.getElementById(`word-${s}`).classList.toggle('hidden', s !== name);
+        });
+        if (name === 'menu') renderWordMenu();
+      },
+
+      start(catId) {
+        this.catId = catId;
+        this.questions = Array.from({ length: 5 }, () => generateWordQuestion(catId));
+        this.idx = 0;
+        this.score = 0;
+        this.input = '';
+        this.showScreen('play');
+        this.renderQuestion();
+      },
+
+      renderQuestion() {
+        const q = this.questions[this.idx];
+        document.getElementById('word-q-num').textContent = this.idx + 1;
+        document.getElementById('word-score-live').textContent = this.score;
+        document.getElementById('word-q-text').innerHTML = q.text;
+        document.getElementById('word-answer-unit').innerHTML = q.unit;
+        document.getElementById('word-q-icons').innerHTML = q.animals
+          .map(a => `<div class="w-11 h-11 bg-white rounded-full p-0.5 border border-emerald-200 shadow-xs">${a.svg}</div>`).join('');
+        this.input = '';
+        this.renderInput();
+      },
+
+      renderInput() {
+        const el = document.getElementById('word-input-display');
+        el.innerHTML = this.input === '' ? '<span class="text-slate-300">?</span>' : this.input;
+      },
+
+      handleKey(k) {
+        if (k === 'DEL') { this.input = this.input.slice(0, -1); this.renderInput(); }
+        else if (k === 'CLR') { this.input = ''; this.renderInput(); }
+        else if (k === 'OK') { this.submit(); }
+        else {
+          if (k === '.' && this.input.includes('.')) return;
+          if (this.input.length >= 7) return;
+          this.input += k;
+          this.renderInput();
+        }
+      },
+
+      submit() {
+        if (this.input === '' || this.input === '.') return;
+        const val = Number(this.input);
+        const q = this.questions[this.idx];
+        const ok = Math.abs(val - q.answer) < 0.001;
+        if (ok) { this.score++; Sound.correct(); }
+        else { Sound.wrong(); }
+
+        const banner = document.getElementById('we-judge-banner');
+        banner.className = 'text-center py-2 rounded-2xl font-extrabold text-base sm:text-lg ' +
+          (ok ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700');
+        banner.innerHTML = ok
+          ? `⭕ せいかい！（<ruby>答<rt>こた</rt></ruby>え：${q.answer}）`
+          : `❌ おしい！ <ruby>正解<rt>せいかい</rt></ruby>は ${q.answer} だよ`;
+
+        document.getElementById('we-formula').innerHTML = q.formula;
+        document.getElementById('we-explanation').innerHTML = q.explain;
+        document.getElementById('we-next-btn').innerHTML = this.idx === 4
+          ? '<ruby>結果<rt>けっか</rt></ruby>を<ruby>見<rt>み</rt></ruby>る →'
+          : 'つぎの<ruby>問題<rt>もんだい</rt></ruby>へ →';
+
+        document.getElementById('word-explain-modal').classList.remove('hidden');
+        this.animateDiagram(q.diag);
+      },
+
+      animateDiagram(diag) {
+        const box = document.getElementById('we-diagram');
+        if (diag.mode === 'basic') {
+          box.innerHTML = `
+            <div class="absolute top-1 left-1/2 -translate-x-1/2 text-[11px] font-extrabold text-sky-700 bg-white px-2 py-0.5 rounded-full border border-sky-200 whitespace-nowrap">${diag.labelTop}</div>
+            <div class="absolute bottom-3 left-3 right-3 h-3 bg-slate-200 rounded-full overflow-hidden">
+              <div id="we-bar-1" class="h-full bg-emerald-400 transition-all duration-1000" style="width:0%"></div>
+            </div>
+            <div id="we-a1" class="absolute bottom-5 -translate-x-1/2 w-12 h-12 transition-all duration-1000 animal-running" style="left:8%">${diag.a1.svg}</div>
+          `;
+          requestAnimationFrame(() => {
+            setTimeout(() => {
+              const b = document.getElementById('we-bar-1');
+              const a = document.getElementById('we-a1');
+              if (b) b.style.width = '100%';
+              if (a) a.style.left = '92%';
+            }, 60);
+          });
+        } else if (diag.mode === 'meet') {
+          const ratio = (diag.va / (diag.va + diag.vb)) * 100;
+          box.innerHTML = `
+            <div class="absolute top-1 left-1/2 -translate-x-1/2 text-[11px] font-extrabold text-rose-700 bg-white px-2 py-0.5 rounded-full border border-rose-200 whitespace-nowrap">ぜんぶ ${diag.dist}m（${diag.t}分後に出会う）</div>
+            <div class="absolute bottom-3 left-3 right-3 h-3 bg-slate-200 rounded-full overflow-hidden">
+              <div id="we-bar-l" class="absolute left-0 top-0 bottom-0 bg-sky-400 transition-all duration-1000" style="width:0%"></div>
+              <div id="we-bar-r" class="absolute right-0 top-0 bottom-0 bg-rose-400 transition-all duration-1000" style="width:0%"></div>
+            </div>
+            <div id="we-a1" class="absolute bottom-5 -translate-x-1/2 w-11 h-11 transition-all duration-1000 animal-running" style="left:8%">${diag.a1.svg}</div>
+            <div id="we-a2" class="absolute bottom-5 -translate-x-1/2 w-11 h-11 transition-all duration-1000 animal-running" style="left:92%;transform:translateX(-50%) scaleX(-1)">${diag.a2.svg}</div>
+          `;
+          requestAnimationFrame(() => {
+            setTimeout(() => {
+              const bl = document.getElementById('we-bar-l');
+              const br = document.getElementById('we-bar-r');
+              const a1 = document.getElementById('we-a1');
+              const a2 = document.getElementById('we-a2');
+              if (bl) bl.style.width = `${ratio}%`;
+              if (br) br.style.width = `${100 - ratio}%`;
+              const meetPos = 8 + (ratio / 100) * 84;
+              if (a1) a1.style.left = `${meetPos - 3}%`;
+              if (a2) a2.style.left = `${meetPos + 3}%`;
+            }, 60);
+          });
+        } else {
+          // chase
+          const startB = Math.max(20, Math.min(55, (diag.initGap / (diag.va * diag.t)) * 84 + 8));
+          box.innerHTML = `
+            <div class="absolute top-1 left-1/2 -translate-x-1/2 text-[11px] font-extrabold text-amber-800 bg-white px-2 py-0.5 rounded-full border border-amber-200 whitespace-nowrap">はじめの差 ${diag.initGap}m → ${diag.t}分後に追いつく！</div>
+            <div class="absolute bottom-3 left-3 right-3 h-3 bg-slate-200 rounded-full overflow-hidden">
+              <div id="we-bar-c" class="h-full bg-sky-400 transition-all duration-1000" style="width:0%"></div>
+            </div>
+            <div id="we-a1" class="absolute bottom-5 -translate-x-1/2 w-11 h-11 transition-all duration-1000 animal-running" style="left:8%">${diag.a1.svg}</div>
+            <div id="we-a2" class="absolute bottom-5 -translate-x-1/2 w-11 h-11 transition-all duration-1000 animal-running" style="left:${startB}%">${diag.a2.svg}</div>
+          `;
+          requestAnimationFrame(() => {
+            setTimeout(() => {
+              const bc = document.getElementById('we-bar-c');
+              const a1 = document.getElementById('we-a1');
+              const a2 = document.getElementById('we-a2');
+              if (bc) bc.style.width = '100%';
+              if (a1) a1.style.left = '89%';
+              if (a2) a2.style.left = '93%';
+            }, 60);
+          });
+        }
+      },
+
+      finish() {
+        Store.data.totalClears++;
+        Store.save();
+        document.getElementById('word-res-score').textContent = this.score;
+        document.getElementById('word-gacha-btn').classList.remove('hidden');
+        const note = document.getElementById('word-bonus-note');
+        if (this.score === 5) {
+          note.innerHTML = '✨ <ruby>全問正解<rt>ぜんもんせいかい</rt></ruby>！レアどうぶつが<ruby>出<rt>で</rt></ruby>やすいよ！';
+          Sound.fanfare();
+          launchConfetti(2600);
+        } else {
+          note.innerHTML = 'おつかれさま！どうぶつをよんでみよう！';
+          Sound.correct();
+        }
+        this.showScreen('result');
+      }
+    };
+
+    function renderWordMenu() {
+      const box = document.getElementById('word-cat-list');
+      box.innerHTML = '';
+      WORD_CATS.forEach(cat => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `bg-gradient-to-r ${cat.color} text-white rounded-2xl p-4 text-left shadow-md hover:brightness-105 active:scale-[0.98] transition`;
+        btn.innerHTML = `
+          <div class="font-extrabold text-sm sm:text-base">${cat.title}</div>
+          <div class="text-xs text-white/90 font-bold mt-1">${cat.sub}</div>
+        `;
+        btn.addEventListener('click', () => {
+          Sound.tap();
+          WordQuiz.start(cat.id);
+        });
+        box.appendChild(btn);
+      });
+    }
+
+    /* =========================================================================
+       11. どうぶつガチャ & どうぶつずかん
+    ========================================================================= */
+    let pendingGachaBoost = false;
+
+    function openGacha(boost) {
+      pendingGachaBoost = boost;
+      document.getElementById('gacha-stage-wait').classList.remove('hidden');
+      document.getElementById('gacha-stage-result').classList.add('hidden');
+      document.getElementById('gacha-modal').classList.remove('hidden');
+    }
+
+    function rollGacha(boost) {
+      const r = Math.random();
+      let rarity = 'N';
+      if (boost) {
+        // ノーミス・ベスト更新時は高レア大幅アップ
+        if (r < 0.22) rarity = 'UR';
+        else if (r < 0.52) rarity = 'SR';
+        else if (r < 0.85) rarity = 'R';
+        else rarity = 'N';
+      } else {
+        if (r < 0.08) rarity = 'UR';
+        else if (r < 0.25) rarity = 'SR';
+        else if (r < 0.60) rarity = 'R';
+        else rarity = 'N';
+      }
+      const pool = ANIMALS.filter(a => a.rarity === rarity);
+      return randPick(pool);
+    }
+
+    function renderZukan() {
+      const col = Store.data.collection || {};
+      const ownedCount = ANIMALS.filter(a => col[a.id] > 0).length;
+      document.getElementById('zukan-count').textContent = ownedCount;
+      document.getElementById('zukan-total-clears').textContent = Store.data.totalClears || 0;
+
+      const grid = document.getElementById('zukan-grid');
+      grid.innerHTML = '';
+      ANIMALS.forEach(a => {
+        const count = col[a.id] || 0;
+        const rInfo = RARITY_INFO[a.rarity];
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `rounded-2xl p-3 border-2 text-center transition flex flex-col items-center justify-between gap-1.5 ${
+          count > 0 ? `${rInfo.bg} ${rInfo.border} hover:scale-[1.03] active:scale-95 shadow-xs` : 'bg-slate-100 border-slate-200 opacity-70 cursor-default'
+        }`;
+
+        if (count > 0) {
+          card.innerHTML = `
+            <span class="${rInfo.color} text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full">${rInfo.label}</span>
+            <div class="w-16 h-16 sm:w-20 sm:h-20">${a.svg}</div>
+            <div class="text-xs sm:text-sm font-extrabold text-slate-800">${a.nameRuby}</div>
+            <div class="text-[10px] font-bold text-slate-500">×${count}</div>
+          `;
+          card.addEventListener('click', () => {
+            Sound.tap();
+            openZukanDetail(a, count);
+          });
+        } else {
+          card.innerHTML = `
+            <span class="bg-slate-300 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full">？？？</span>
+            <div class="w-16 h-16 sm:w-20 sm:h-20 flex items-center justify-center text-3xl text-slate-400 font-extrabold">?</div>
+            <div class="text-xs font-extrabold text-slate-400">まだみつけてないよ</div>
+            <div class="text-[10px] text-slate-400">-</div>
+          `;
+        }
+        grid.appendChild(card);
+      });
+    }
+
+    function openZukanDetail(a, count) {
+      const rInfo = RARITY_INFO[a.rarity];
+      const badge = document.getElementById('zd-rarity');
+      badge.className = `px-3 py-0.5 rounded-full text-xs font-extrabold text-white ${rInfo.color}`;
+      badge.textContent = rInfo.label;
+      document.getElementById('zd-count').innerHTML = `<ruby>出会<rt>であ</rt></ruby>った<ruby>回数<rt>かいすう</rt></ruby>：${count} <ruby>回<rt>かい</rt></ruby>`;
+      document.getElementById('zd-svg').innerHTML = a.svg;
+      document.getElementById('zd-name').innerHTML = a.nameRuby;
+      document.getElementById('zd-speed').innerHTML = a.realSpeed;
+      document.getElementById('zd-fact').innerHTML = a.fact;
+      document.getElementById('zukan-detail-modal').classList.remove('hidden');
+    }
+
+    /* =========================================================================
+       12. アプリ初期化
+    ========================================================================= */
+    window.addEventListener('DOMContentLoaded', () => {
+      Store.load();
+
+      // ヘッダーマスコット
+      document.getElementById('header-mascot').innerHTML = getAnimal('rabbit').svg;
+
+      // ミュート切替
+      document.getElementById('btn-mute').addEventListener('click', () => {
+        Sound.muted = !Sound.muted;
+        document.getElementById('btn-mute').textContent = Sound.muted ? '🔇' : '🔊';
+        if (!Sound.muted) Sound.tap();
+      });
+
+      // メインタブ
+      document.querySelectorAll('.main-tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          Sound.tap();
+          switchMainTab(btn.dataset.tab);
+        });
+      });
+
+      // シミュレーターサブタブ
+      document.querySelectorAll('.sim-subtab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          Sound.tap();
+          switchSimSubTab(btn.dataset.subtab);
+        });
+      });
+
+      // ガチャイベント
+      document.getElementById('gacha-open-btn').addEventListener('click', () => {
+        Sound.gacha();
+        const animal = rollGacha(pendingGachaBoost);
+        const isNew = !Store.data.collection[animal.id];
+        Store.data.collection[animal.id] = (Store.data.collection[animal.id] || 0) + 1;
+        Store.save();
+
+        const rInfo = RARITY_INFO[animal.rarity];
+        const rBadge = document.getElementById('gacha-rarity-badge');
+        rBadge.className = `inline-block px-3 py-1 rounded-full text-xs font-extrabold text-white ${rInfo.color}`;
+        rBadge.textContent = rInfo.label;
+        document.getElementById('gacha-new-badge').classList.toggle('hidden', !isNew);
+        document.getElementById('gacha-animal-svg').innerHTML = animal.svg;
+        document.getElementById('gacha-animal-name').innerHTML = `${animal.nameRuby} がやってきた！`;
+        document.getElementById('gacha-animal-fact').innerHTML = `${animal.realSpeed}<br>${animal.fact}`;
+
+        document.getElementById('gacha-stage-wait').classList.add('hidden');
+        document.getElementById('gacha-stage-result').classList.remove('hidden');
+        if (animal.rarity === 'SR' || animal.rarity === 'UR') {
+          Sound.fanfare();
+          launchConfetti(2400);
+        }
+      });
+
+      document.getElementById('gacha-close-btn').addEventListener('click', () => {
+        Sound.tap();
+        document.getElementById('gacha-modal').classList.add('hidden');
+      });
+
+      // 図鑑詳細閉じる
+      document.getElementById('zd-close-btn').addEventListener('click', () => {
+        Sound.tap();
+        document.getElementById('zukan-detail-modal').classList.add('hidden');
+      });
+
+      // あいことば同期モーダル
+      document.getElementById('btn-sync-modal').addEventListener('click', () => {
+        Sound.tap();
+        document.getElementById('sync-code-input').value = Store.data.syncCode || '';
+        document.getElementById('sync-modal-status').innerHTML = db
+          ? (Store.data.syncCode ? `いまのあいことば：<strong>${Store.data.syncCode}</strong>（クラウド<ruby>連携中<rt>れんけいちゅう</rt></ruby>）` : 'あいことばを<ruby>入<rt>い</rt></ruby>れて<ruby>同期<rt>どうき</rt></ruby>しよう！')
+          : 'いまは「この<ruby>端末<rt>たんまつ</rt></ruby>に<ruby>自動保存<rt>じどうほぞん</rt></ruby>」モードで<ruby>快適<rt>かいてき</rt></ruby>に<ruby>動<rt>うご</rt></ruby>いているよ！（Firebase<ruby>設定<rt>せってい</rt></ruby>を<ruby>入<rt>い</rt></ruby>れるとクラウド<ruby>同期<rt>どうき</rt></ruby>もできるよ）';
+        document.getElementById('sync-modal').classList.remove('hidden');
+      });
+
+      document.getElementById('sync-close-btn').addEventListener('click', () => {
+        Sound.tap();
+        document.getElementById('sync-modal').classList.add('hidden');
+      });
+
+      document.getElementById('sync-save-btn').addEventListener('click', async () => {
+        Sound.tap();
+        const code = document.getElementById('sync-code-input').value.trim();
+        if (!code) {
+          showToast('あいことばを<ruby>入力<rt>にゅうりょく</rt></ruby>してね！');
+          return;
+        }
+        const res = await Store.syncWithCloud(code);
+        document.getElementById('sync-modal').classList.add('hidden');
+        if (res.ok && res.localOnly) {
+          showToast(`あいことば「${code}」を<ruby>端末<rt>たんまつ</rt></ruby>に<ruby>保存<rt>ほぞん</rt></ruby>したよ！`);
+        } else if (res.ok) {
+          showToast(`☁️ 「${code}」でクラウド<ruby>同期<rt>どうき</rt></ruby>したよ！`);
+          renderZukan();
+        } else {
+          showToast('ローカルに<ruby>保存<rt>ほぞん</rt></ruby>したよ！（オフライン）');
+        }
+      });
+
+      // 各モジュール初期化
+      BasicSim.init();
+      UnitSim.init();
+      MeetSim.init();
+      Drill.init();
+      WordQuiz.init();
+
+      // 初期表示
+      switchMainTab('sim');
+      switchSimSubTab('basic');
+    });
+  </script>
+</body>
+</html>
